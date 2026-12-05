@@ -1,6 +1,6 @@
 # Plan: a local-only agent that controls the target
 
-Status: **proposal.** Review this before any code is written.
+Status: **approved 2026-12-05.** First version is confirm-only (no `--auto`).
 
 ## Goal
 
@@ -77,8 +77,9 @@ the damage:
 
 - **Confirm mode is the default.** Each proposed action is printed with a
   marked-up screenshot path (`click "Install Now" at 712,241`), and nothing
-  happens until you press Enter. `n` skips it, `q` stops. `--auto` runs
-  without asking; use it only once a task has worked under confirmation.
+  happens until you press Enter. `n` skips it, `q` stops. There is **no
+  `--auto` mode in the first version**; it may come after the hardware tests
+  pass.
 - **Stop at any time:** Ctrl+C stops the loop and calls `release_all`. The
   BOOT kill switch from milestone 4 of the main plan also works.
 - **Step limit**, and the run stops after 3 failed actions in a row.
@@ -95,7 +96,7 @@ the damage:
   - the 0–1000 to screenshot-pixel conversion
   - one-retry handling of answers without a tool call
   - the step limit, `done` / `give_up`, and three-failures stop
-  - confirm mode (`y` / `n` / `q`) and Ctrl+C calling `release_all`
+  - confirm mode (Enter / `n` / `q`) and Ctrl+C calling `release_all`
   - that the history keeps only the latest screenshot
   - rejecting a non-local LLM URL
 - **On the hardware** (M1 MacBook Pro target), in confirm mode first:
@@ -122,7 +123,5 @@ the damage:
 
 ## Open questions
 
-- Should `--auto` be allowed at all in the first version, or only after the
-  hardware tests pass?
 - Holo's own agent prompt format (H Company's quickstart) may work better than
   plain function calling. If milestone 2 shows many wrong clicks, try it.
