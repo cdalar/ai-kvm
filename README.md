@@ -158,6 +158,11 @@ button. There is no unattended mode yet.
 - The capture card can only be open in one program: close Claude sessions
   using the `ai-kvm` MCP server first. The agent checks and tells you.
 
+## Case (`case/`)
+
+A 3D-printable snap-fit case for the XIAO, with press-through BOOT (B) and
+RESET (R) buttons. STLs and print notes are in [`case/`](case/README.md).
+
 ## CI
 
 `ci.yml` compiles the firmware on every PR and push to `main`, against the
