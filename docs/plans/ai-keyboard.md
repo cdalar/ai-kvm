@@ -189,6 +189,14 @@ MacBook with `uv run` (dependencies declared inline, like
   - OpenCV (`opencv-python`, AVFoundation backend on macOS) opens the capture
     card once at 1920×1080 and keeps reading in a background thread, so a
     screenshot is the latest frame, with no open/warm-up delay per call.
+  - **Keeping the stream open is required, not just faster.** Tested
+    2026-12-05 with the Waveshare-type MS2130 card (`345f:2130`) on aimax
+    (Ubuntu) and an M1 MacBook Pro as the target via the Anker A8312: the card
+    raises HDMI hot-plug only while a program is reading video. With no reader,
+    the target sees no display at all. After a reader starts, the target takes
+    a few seconds to bring the display up, so the first frames are black.
+  - On Linux, V4L2 `/dev/video0`, MJPEG 1920×1080@30 works
+    (`ffmpeg -f v4l2 -input_format mjpeg -video_size 1920x1080 -i /dev/video0`).
   - If the card disappears, the server reconnects and the tool returns a clear
     error.
   - **macOS camera permission:** the app that launches the MCP server
