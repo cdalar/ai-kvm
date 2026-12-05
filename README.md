@@ -129,6 +129,11 @@ claude mcp add ai-kvm -- ssh aimax \
 screenshot is sent to the model provider. Use it only on machines you own, and
 watch what it does.
 
+## Case (`case/`)
+
+A 3D-printable snap-fit case for the XIAO, with press-through BOOT (B) and
+RESET (R) buttons. STLs and print notes are in [`case/`](case/README.md).
+
 ## CI
 
 `ci.yml` compiles the firmware on every PR and push to `main`, against the
