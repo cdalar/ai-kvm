@@ -263,3 +263,27 @@ def test_tools_end_to_end():
         assert "firmware 0.1.0" in text and "picture area" in text
     finally:
         cap.close()
+
+
+def test_exits_when_parent_dies(tmp_path):
+    """A server whose launcher is killed must exit, not keep the card busy."""
+    import subprocess
+    if not sys.platform.startswith("linux"):
+        pytest.skip("parent chain is read from /proc")
+    code = (f"import sys, time; sys.path.insert(0, {os.path.dirname(m.__file__)!r}); "
+            "import ai_hid_mcp as m; m.exit_when_orphaned(0.1); print('ready', flush=True); time.sleep(30)")
+    # sh starts python and waits; killing sh orphans python
+    sh = subprocess.Popen(["sh", "-c", f'{sys.executable} -c "{code}" & echo $!; wait'],
+                          stdout=subprocess.PIPE, text=True)
+    child = int(sh.stdout.readline())
+    assert sh.stdout.readline().strip() == "ready"
+    sh.kill()
+    sh.wait()
+    for _ in range(50):
+        try:
+            os.kill(child, 0)
+        except ProcessLookupError:
+            return
+        time.sleep(0.1)
+    os.kill(child, 9)
+    pytest.fail("server kept running after its parent died")

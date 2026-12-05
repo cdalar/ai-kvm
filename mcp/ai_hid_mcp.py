@@ -468,6 +468,41 @@ def sequence_seconds(steps: list[dict]) -> float:
     return total
 
 
+def ancestors(limit: int = 8) -> list[int]:
+    """PIDs of this process's parents, nearest first (Linux: the whole chain)."""
+    pids, pid = [], os.getppid()
+    while pid > 1 and len(pids) < limit:
+        pids.append(pid)
+        try:
+            with open(f"/proc/{pid}/stat") as fh:
+                pid = int(fh.read().rsplit(")", 1)[1].split()[1])
+        except (OSError, ValueError, IndexError):
+            break
+    return pids
+
+
+def exit_when_orphaned(interval: float = 2.0) -> None:
+    """Exit once any process that launched us is gone.
+
+    Started over SSH, a dropped connection does not always reach the server as
+    end-of-input, and an orphaned server would keep the capture card busy.
+    """
+    watched = ancestors()
+
+    def watch() -> None:
+        while True:
+            time.sleep(interval)
+            for pid in watched:
+                try:
+                    os.kill(pid, 0)
+                except ProcessLookupError:
+                    os._exit(0)
+                except PermissionError:
+                    pass  # alive, owned by another user (e.g. root sshd)
+
+    threading.Thread(target=watch, name="orphan-watch", daemon=True).start()
+
+
 def main(argv: list[str]) -> int:
     if "--list-devices" in argv:
         for path, name, idx in list_devices():
@@ -491,6 +526,7 @@ def main(argv: list[str]) -> int:
     logging.getLogger("httpx").setLevel(logging.WARNING)
     device = Device(os.environ.get("AI_HID_URL", "http://ai-hid.local"),
                     os.environ.get("AI_HID_TOKEN", ""))
+    exit_when_orphaned()
     build_server(screen, device).run()
     return 0
 
