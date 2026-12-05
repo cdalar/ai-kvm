@@ -16,9 +16,9 @@ are in [`docs/plans/ai-keyboard.md`](docs/plans/ai-keyboard.md).
 
 | Milestone | State |
 |---|---|
-| 1. Firmware: USB keyboard + mouse, HTTP API, token auth | code done, **not yet tested on hardware** |
-| 2. MCP server: keyboard and mouse tools | not started |
-| 3. Screen capture (`screenshot()`) | not started; waiting for the capture card |
+| 1. Firmware: USB keyboard + mouse, HTTP API, token auth | done, tested on an M1 MacBook Pro |
+| 2. MCP server: keyboard and mouse tools | done, tested |
+| 3. Screen capture (`screenshot()`) | done, tested (MS2130 card on Ubuntu) |
 | 4. On-device Wi-Fi setup, BOOT kill switch | not started |
 | 5. Release images | not started |
 
@@ -86,10 +86,53 @@ Opening a terminal on the target:
 target. Plug it only into machines you own or may control, and keep it on a
 trusted network (the API is plain HTTP).
 
+## MCP server (`mcp/ai_hid_mcp.py`)
+
+Runs on the machine the capture card is plugged into (the **controller**). It
+keeps the card open, which the MS2130 card needs: the target only sees a
+display while something reads the card.
+
+Tools: `screenshot`, `type_text`, `press_keys`, `move_mouse`, `click`, `drag`,
+`scroll`, `run_sequence`, `release_all`, `status`. Mouse tools take pixel
+coordinates in the latest screenshot. Black bars from the capture scaler (a
+16:10 Mac mirrored into 16:9) are cut off first, so screenshot pixels map
+straight onto the target's screen. Action tools take `screenshot_after_ms` to
+return a fresh screenshot after the action.
+
+Configuration comes from the environment:
+
+| Variable | Default | |
+|---|---|---|
+| `AI_HID_URL` | `http://ai-hid.local` | use the IP if the controller has no mDNS |
+| `AI_HID_TOKEN` | none | the token from `secrets.h` |
+| `AI_HID_CAPTURE` | `auto` | index or `/dev/videoN`; `--list-devices` shows them |
+| `AI_HID_SHOT_WIDTH` | `1280` | screenshots are scaled to this width |
+| `AI_HID_CROP` | `auto` | `none`, or `x,y,w,h` in capture pixels |
+
+Check the setup without an AI: `uv run --script mcp/ai_hid_mcp.py --snapshot shot.jpg`.
+
+**Claude Code on another machine** can start the server over SSH. Keep the
+settings in a file on the controller, readable only by you:
+
+```sh
+# on the controller (here: aimax)
+git clone https://github.com/cdalar/ai-kvm ~/ai-kvm
+umask 077; mkdir -p ~/.config/ai-kvm
+printf 'AI_HID_URL=http://192.168.1.114\nAI_HID_TOKEN=<token>\n' > ~/.config/ai-kvm/env
+
+# where Claude Code runs
+claude mcp add ai-kvm -- ssh aimax \
+  'set -a; . ~/.config/ai-kvm/env; cd ~/ai-kvm && exec ~/.local/bin/uv run --quiet --script mcp/ai_hid_mcp.py'
+```
+
+**Security:** these tools give the AI full control of the target, and every
+screenshot is sent to the model provider. Use it only on machines you own, and
+watch what it does.
+
 ## CI
 
 `ci.yml` compiles the firmware on every PR and push to `main`, against the
-placeholder `secrets.example.h`. Dependabot keeps the GitHub Actions current;
+placeholder `secrets.example.h`, and runs the MCP server's tests (`make test`). Dependabot keeps the GitHub Actions current;
 the toolchain pins in `build.env` are bumped by hand.
 
 ## License

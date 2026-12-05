@@ -172,9 +172,10 @@ The firmware sketch. It targets the same board and FQBN as the
 
 ### 2. MCP server: `mcp/ai_hid_mcp.py`
 
-A Python [MCP](https://modelcontextprotocol.io) server over stdio, run on the
-MacBook with `uv run` (dependencies declared inline, like
-`hardware/enclosure.py`).
+A Python [MCP](https://modelcontextprotocol.io) server over stdio, run with
+`uv run` (dependencies declared inline) on whichever machine has the capture
+card. In testing that is aimax (Ubuntu), with Claude Code on another Mac
+starting it over SSH. Built on the MCP Python SDK 2.x (`MCPServer`).
 
 - **Config** comes from environment variables:
   - `AI_HID_URL`, default `http://ai-hid.local`.
@@ -205,7 +206,9 @@ MacBook with `uv run` (dependencies declared inline, like
   - A frame that is entirely black or a single color is flagged in the result
     ("no signal or HDCP?"), so the model doesn't act on an empty screen.
 - **Coordinates:** mouse tools take **pixel coordinates in the most recent
-  screenshot** as the model saw it, e.g. 1280×720. The server converts them to
+  screenshot** as the model saw it, e.g. 1280×720. Black bars added by the
+  capture scaler (a 16:10 Mac in a 16:9 capture) are detected in symmetric
+  pairs and cut off first, so the screenshot covers exactly the target screen. The server converts them to
   0–1 before calling the XIAO, so the model never has to do that math.
 - **Tools:**
   - `screenshot()`: returns the scaled frame as an image, plus its width and
@@ -290,10 +293,10 @@ provider. The design limits that risk:
 
 ## Milestones (one PR each)
 
-1. **Done (not yet tested on hardware).** Firmware keyboard and mouse with hard-coded test Wi-Fi from a gitignored
+1. **Done, tested 2026-12-05.** Firmware keyboard and mouse with hard-coded test Wi-Fi from a gitignored
    `secrets.h`: HID, all endpoints, token auth.
-2. MCP server: keyboard and mouse tools against the XIAO, plus their tests.
-3. Screen capture: `screenshot()`, pixel coordinates, `screenshot_after_ms`,
+2. **Done, together with 3.** MCP server: keyboard and mouse tools against the XIAO, plus their tests.
+3. **Done.** Screen capture: `screenshot()`, pixel coordinates, `screenshot_after_ms`,
    and their tests. Works once the capture card arrives.
 4. Provisioning over SoftAP, NVS storage, the BOOT kill switch and the LED.
 5. Release workflow (flashable images without credentials), and README

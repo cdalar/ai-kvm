@@ -7,3 +7,6 @@ __pycache__/
 .DS_Store
 # Wi-Fi credentials and API token (create with scripts/make-secrets.sh)
 /usb_ai_hid/secrets.h
+.pytest_cache/
+# local notes/credentials
+.env

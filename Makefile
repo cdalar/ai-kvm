@@ -4,6 +4,7 @@
 #   make setup                 install arduino-cli's ESP32 core and ArduinoJson (pinned)
 #   make                       compile, write dist/<name>-full.bin (needs usb_ai_hid/secrets.h)
 #   make flash PORT=/dev/cu.usbmodem1101
+#   make test                  run the MCP server's tests (needs uv)
 #   make clean
 #
 # FQBN and versions come from build.env, the same file CI reads.
@@ -17,7 +18,7 @@ IMAGE   := dist/ai-kvm-xiao-$(CHIP)-$(VERSION)-full.bin
 PORT    ?=
 BAUD    ?= 921600
 
-.PHONY: all setup build image flash clean help
+.PHONY: all setup build image flash test clean help
 all: image
 
 setup:
@@ -41,6 +42,11 @@ image: build
 flash: image
 	@test -n "$(PORT)" || { echo "PORT is required, e.g. make flash PORT=/dev/cu.usbmodem1101"; exit 1; }
 	esptool --chip $(CHIP) --port "$(PORT)" --baud $(BAUD) write-flash 0x0 $(IMAGE)
+
+MCP_DEPS := --with "mcp>=2.3,<3" --with "httpx>=0.27" --with "numpy>=1.26" \
+            --with "opencv-python-headless>=4.9" --with pytest
+test:
+	uv run --no-project $(MCP_DEPS) pytest -q mcp/tests
 
 clean:
 	rm -rf build-out dist
