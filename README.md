@@ -19,6 +19,7 @@ are in [`docs/plans/ai-keyboard.md`](docs/plans/ai-keyboard.md).
 | 1. Firmware: USB keyboard + mouse, HTTP API, token auth | done, tested on an M1 MacBook Pro |
 | 2. MCP server: keyboard and mouse tools | done, tested |
 | 3. Screen capture (`screenshot()`) | done, tested (MS2130 card on Ubuntu) |
+| Local-only agent (Holo3.1 on aimax), [plan](docs/plans/local-agent.md) | code done, hardware test next |
 | 4. On-device Wi-Fi setup, BOOT kill switch | not started |
 | 5. Release images | not started |
 
@@ -129,10 +130,38 @@ claude mcp add ai-kvm -- ssh aimax \
 screenshot is sent to the model provider. Use it only on machines you own, and
 watch what it does.
 
+## Local-only agent (`agent/local_agent.py`)
+
+Operates the target with a **local vision model only**: no Claude, no cloud,
+and screenshots never leave the controller. It uses Holo3.1-35B-A3B, a
+computer-use model served by `llama-server` on aimax at
+`http://127.0.0.1:8082/v1`.
+
+```sh
+# on aimax
+cd ~/ai-kvm
+agent/local_agent.py "open TextEdit and type: hello from a local model"
+```
+
+Each step takes a screenshot, asks the model for one action, and shows it with
+a marked-up preview image. Nothing happens until you press **Enter**; `n`
+skips the action and `q` stops. **Ctrl+C** stops and releases every key and
+button. There is no unattended mode yet.
+
+- It reads the same `~/.config/ai-kvm/env` as the MCP server. `AI_KVM_LLM_URL`
+  and `AI_KVM_LLM_MODEL` pick the model; a URL outside this machine or the LAN
+  is refused.
+- Options: `--os macos|windows|linux` (shortcut hints), `--max-steps 25`,
+  `--think` (slower, reasons first).
+- Every run is logged to `~/.local/state/ai-kvm/runs/<time>/`: each
+  screenshot, the model's reply and the result.
+- The capture card can only be open in one program: close Claude sessions
+  using the `ai-kvm` MCP server first. The agent checks and tells you.
+
 ## CI
 
 `ci.yml` compiles the firmware on every PR and push to `main`, against the
-placeholder `secrets.example.h`, and runs the MCP server's tests (`make test`). Dependabot keeps the GitHub Actions current;
+placeholder `secrets.example.h`, and runs the MCP server and agent tests (`make test`). Dependabot keeps the GitHub Actions current;
 the toolchain pins in `build.env` are bumped by hand.
 
 ## License
