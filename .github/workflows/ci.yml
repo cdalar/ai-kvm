@@ -45,3 +45,17 @@ jobs:
           name: compile-log
           path: compile.log
           retention-days: 7
+
+  mcp:
+    name: MCP server tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install uv
+        run: pipx install uv
+
+      - name: Test
+        run: make test
