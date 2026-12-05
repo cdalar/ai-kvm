@@ -1,6 +1,8 @@
 # Plan: AI-controlled USB keyboard and mouse, with HDMI screen capture
 
-Status: **proposal, not implemented.** Review this before any code is written.
+Status: **approved.** Milestone 1 (firmware) is implemented but not yet tested on hardware.
+
+This work started in `cdalar/usb-mouse-jiggler` (PRs #5 and #6) and moved here.
 
 ## Goal
 
@@ -114,12 +116,12 @@ webcam (UVC) works, because the MCP server only needs still frames.
 
 ### 1. Firmware: `usb_ai_hid/usb_ai_hid.ino`
 
-A new sketch next to the mouse jiggler. It uses the same board, FQBN and
-`build.env`.
+The firmware sketch. It targets the same board and FQBN as the
+`usb-mouse-jiggler` repo it came from.
 
 - **USB:** a composite of `USBHIDKeyboard` and `USBHIDAbsoluteMouse`, with
-  product name "USB Keyboard" and no CDC serial (same USB settings as the
-  jiggler). Both are standard HID devices that macOS, Windows and Linux support
+  product name "USB Keyboard" and no CDC serial (same USB settings as
+  the mouse jiggler). Both are standard HID devices that macOS, Windows and Linux support
   natively.
 - **Why an absolute mouse:** the AI says "go to (x, y)" and the pointer lands
   there. It doesn't have to track position or deal with OS pointer
@@ -215,12 +217,10 @@ MacBook with `uv run` (dependencies declared inline, like
 
 ### 3. Build, CI, release
 
-- Makefile: `DEVICE ?= mouse` keeps the jiggler, and `DEVICE=ai-hid` selects
-  the new sketch. Output goes to `build-out/<device>/` and
-  `dist/usb-<device>-xiao-esp32s3-<version>-full.bin`. (This is the plumbing
-  from the closed PR #4, reused.)
-- The composite action takes a `device` input. CI builds both sketches in a
-  matrix. A release publishes both images and one `SHA256SUMS`.
+- Makefile: one sketch, `usb_ai_hid`. Output goes to `build-out/` and
+  `dist/ai-kvm-xiao-esp32s3-<version>-full.bin`.
+- CI compiles the firmware against the placeholder `secrets.example.h`.
+  Releases come after milestone 4, once images carry no credentials.
 - CI also runs the MCP server's tests (below) with `uv`.
 - Partition scheme `default_8MB` still fits. Wi-Fi brings the image to about
   1 MB.
@@ -230,8 +230,8 @@ MacBook with `uv run` (dependencies declared inline, like
 - A README section for the AI setup: the parts list, wiring, flashing,
   provisioning, the macOS camera permission, connecting MCP, the US layout
   requirement, and security notes.
-- Repo name: `usb-mouse-jiggler` no longer describes the whole repo. Renaming
-  it is your call and is not part of this work.
+- This repo (`ai-kvm`) holds only the AI setup. The jiggler stays in
+  `usb-mouse-jiggler`.
 
 ## Security
 
@@ -282,13 +282,14 @@ provider. The design limits that risk:
 
 ## Milestones (one PR each)
 
-1. Firmware keyboard and mouse with hard-coded test Wi-Fi from a gitignored
+1. **Done (not yet tested on hardware).** Firmware keyboard and mouse with hard-coded test Wi-Fi from a gitignored
    `secrets.h`: HID, all endpoints, token auth.
 2. MCP server: keyboard and mouse tools against the XIAO, plus their tests.
 3. Screen capture: `screenshot()`, pixel coordinates, `screenshot_after_ms`,
    and their tests. Works once the capture card arrives.
 4. Provisioning over SoftAP, NVS storage, the BOOT kill switch and the LED.
-5. Build/CI/release matrix for both firmwares, and the README section.
+5. Release workflow (flashable images without credentials), and README
+   updates.
 
 Milestones 1–2 need only the XIAO. Milestone 3 needs the capture card.
 

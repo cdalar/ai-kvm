@@ -1,0 +1,9 @@
+/build/
+/build-out/
+/dist/
+/usb_ai_hid/build/
+compile.log
+__pycache__/
+.DS_Store
+# Wi-Fi credentials and API token (create with scripts/make-secrets.sh)
+/usb_ai_hid/secrets.h
