@@ -42,7 +42,9 @@ BTN_H = 1.0           # button top above the PCB
 BTN_GAP = 0.5         # air between plunger and button (no preload)
 
 # --- Case -------------------------------------------------------------------
-CLR = 0.25            # board-to-wall clearance at the back
+CLR = 0.35            # board-to-wall clearance at the back (more lets the
+                      # board slide back when you plug in USB-C)
+CLR_SIDE = 0.45       # board-to-rib clearance on each side
 SIDE_GAP = 1.7        # board edge to side wall: room for the latch arms
 WALL = 1.6
 FLOOR = 1.2
@@ -189,8 +191,8 @@ def bottom():
         IX0 + 1.0, PCB_Y0 + 1.0, FLOOR - 0.1, IX1 - 1.0, PCB_Y1 - 1.0, Z_PCB_BOT + 0.1)
     # ribs that hold the board centered, in front of and behind the latch arms
     for x0, x1 in ((IX0, ARM_X0 - 0.3), (ARM_X1 + 0.3, IX1)):
-        m += box(x0, IY0 - 0.01, FLOOR - 0.01, x1, PCB_Y0 - CLR, Z_PCB_TOP + 0.6)
-        m += box(x0, PCB_Y1 + CLR, FLOOR - 0.01, x1, IY1 + 0.01, Z_PCB_TOP + 0.6)
+        m += box(x0, IY0 - 0.01, FLOOR - 0.01, x1, PCB_Y0 - CLR_SIDE, Z_PCB_TOP + 0.6)
+        m += box(x0, PCB_Y1 + CLR_SIDE, FLOOR - 0.01, x1, IY1 + 0.01, Z_PCB_TOP + 0.6)
 
     # USB-C receptacle notch; its face ends flush with the outside of the wall
     m -= usb_notch(Y_MID, Z_PCB_TOP + USB_H / 2, USB_W + 0.8, USB_H + 0.8,

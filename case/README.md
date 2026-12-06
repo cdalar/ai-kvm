@@ -61,7 +61,7 @@ python3 -m venv .venv && .venv/bin/pip install manifold3d numpy matplotlib
 | --- | --- |
 | plungers miss the buttons | `BTN_X` (from the USB edge), `BTN_Y` (from the side edge) |
 | a button is pressed when the lid is closed, or doesn't click | `BTN_H`, `BTN_GAP` |
-| the board is loose or tight | `CLR`, `SIDE_GAP`, `PCB_T` |
+| the board is loose or tight | `CLR_SIDE` (sides), `CLR` (back), `PCB_T` |
 | the lid doesn't click, or is too hard to close | `ENGAGE` (hook depth), `ARM_T` (arm stiffness) |
 | the lid rattles or binds in the walls | `ARM_GAP` |
 | the pry notch is too small for your nail or tool | `PRY_W`, `PRY_D`, `PRY_H` |
