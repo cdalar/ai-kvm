@@ -39,7 +39,7 @@ BOTTOM_CLEAR = 1.0    # room under the PCB for pads / the B2B connector
 BTN_X = 2.6
 BTN_Y = 2.4
 BTN_H = 1.0           # button top above the PCB
-BTN_GAP = 0.5         # air between plunger and button (no preload)
+BTN_GAP = 0.2         # air between plunger and button (no preload)
 
 # --- Case -------------------------------------------------------------------
 CLR = 0.35            # board-to-wall clearance at the back (more lets the
@@ -58,8 +58,9 @@ ENGAGE = 0.45         # how deep the hook catches in the wall groove
 FLAP_W = 4.4          # button flap width
 FLAP_L = 8.0          # button flap length (longer = softer)
 FLAP_SLOT = 0.5       # gap cut around each flap
-PLUNGER_D = 2.6
-LABEL_DEPTH = 0.5     # B / R letters debossed into the flaps
+FLAP_T = 0.6          # flap thickness (thinner = softer; 1.4 felt solid)
+PLUNGER_D = 3.0
+LABEL_DEPTH = 0.5     # B / R letters debossed into the lid beside the flaps
 LABEL_SIZE = 3.2
 ANT_SLOT_W = 1.8      # antenna (U.FL) cable slots in the back wall
 ANT_SLOT_D = 3.0
@@ -243,17 +244,22 @@ def lid():
     m -= honeycomb(*LID_VENT_C, Z_CEIL - 1, Z_TOP + 1)
 
     # button flaps: U-shaped slot, hinge toward the back, plunger under the
-    # free end, letter debossed on top
+    # free end
     for label, (bx, by) in BUTTONS.items():
         fx0, fx1 = flap_box(bx)
         fy0, fy1 = by - FLAP_W / 2, by + FLAP_W / 2
         outer = box(fx0 - FLAP_SLOT, fy0 - FLAP_SLOT, Z_CEIL - 1, fx1, fy1 + FLAP_SLOT, Z_TOP + 1)
         inner = box(fx0, fy0, Z_CEIL - 2, fx1 + 1, fy1, Z_TOP + 2)
         m -= outer - inner
-        m += cyl(bx, by, Z_PCB_TOP + BTN_H + BTN_GAP, Z_CEIL + 0.01, PLUNGER_D)
-        # letter, readable from above with the USB end pointing away from you
+        # thin the flap from the inside so it bends: about 3 N per mm at the
+        # plunger, against about 20 N for the full 1.4 mm lid thickness
+        m -= box(fx0 - 0.01, fy0 - 0.01, Z_CEIL - 1, fx1, fy1 + 0.01, Z_TOP - FLAP_T)
+        m += cyl(bx, by, Z_PCB_TOP + BTN_H + BTN_GAP, Z_TOP - FLAP_T + 0.01, PLUNGER_D)
+        # letter on the lid beside the flap, toward the middle, readable from
+        # above with the USB end pointing away from you
+        ly = by + (1 if by < Y_MID else -1) * (FLAP_W / 2 + FLAP_SLOT + 1.6)
         m -= text_solid(label, LABEL_SIZE, LABEL_DEPTH + 0.01).rotate([0, 0, 90]) \
-            .translate([(fx0 + fx1) / 2 + 0.8, by, Z_TOP - LABEL_DEPTH])
+            .translate([bx + 0.4, ly, Z_TOP - LABEL_DEPTH])
     return m
 
 
