@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Two-part snap-fit case for the Seeed XIAO ESP32-S3, with press-through
-BOOT (B) and RESET (R) buttons and vent slots in the lid top and the floor.
+BOOT (B) and RESET (R) buttons and honeycomb vents in the lid top and the floor.
 
 The lid holds with two long latch arms, one per side. They hang down beside
 the board almost to the floor, so they bend easily and their hooks can catch
@@ -20,7 +20,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from manifold3d import CrossSection, FillRule, JoinType, Manifold
+from manifold3d import CrossSection, FillRule, JoinType, Manifold, OpType
 from matplotlib.font_manager import FontProperties
 from matplotlib.textpath import TextPath
 
@@ -64,8 +64,8 @@ ANT_SLOT_D = 3.0
 PRY_W = 4.0           # pry notches at the lid seam, over each latch arm
 PRY_D = 0.8           # depth into the wall from the outside
 PRY_H = 0.8           # depth down from the top of the wall
-VENT_W = 1.0          # vent slot width
-VENT_PITCH = 1.8      # vent slot spacing (lid top and floor)
+HEX_F = 2.4           # vent hexagon size, flat to flat
+HEX_WALL = 0.8        # wall between neighbouring hexagons
 VENT_CHANNEL = 0.6    # depth of the air channels under the floor
 
 SEG = 48
@@ -93,8 +93,8 @@ def usb_notch(y_mid, z_mid, w, h, x0, x1):
     """Front-wall cutout for the receptacle: rounded at the bottom, open at the
     top so the board drops straight in (the lid closes it)."""
     r = h / 2
-    cs = CrossSection.square([w - h, h]).translate([-(w - h) / 2, -r])
-    cs = cs.offset(r, JoinType.Round, circular_segments=SEG)
+    cs = CrossSection.square([w - h, 1e-3]).translate([-(w - h) / 2, 0])
+    cs = cs.offset(r, JoinType.Round, circular_segments=SEG)  # w x h stadium
     cs += CrossSection.square([w, 20]).translate([-w / 2, 0])
     # profile X -> world Y, profile Y -> world Z, extrusion Z -> world X
     return Manifold.extrude(cs, x1 - x0).transform(
@@ -155,10 +155,23 @@ GROOVE = [(-0.01, Z_ARM_TIP - 0.1), (GROOVE_D, Z_ARM_TIP - 0.1),
           (GROOVE_D, Z_CATCH - (GROOVE_D - ENGAGE)), (-0.01, Z_CATCH + ENGAGE + 0.01)]
 
 
-# lid vents run across the case behind the button flaps; floor vents run
-# across under the board, inside the support ledge
-LID_VENT_X = np.arange(10.6, IX1 - 1.2, VENT_PITCH)
-FLOOR_VENT_X = np.arange(2.5, IX1 - 1.6, VENT_PITCH)
+# vents: a honeycomb "flower" of seven hexagons, one in the middle and six
+# around it. The lid's sits behind the button flaps; the floor's sits under
+# the middle of the board, inside the support ledge.
+HEX_PITCH = HEX_F + HEX_WALL
+HEX_CENTERS = [(0.0, 0.0)] + [
+    (HEX_PITCH * np.cos(np.radians(a)), HEX_PITCH * np.sin(np.radians(a)))
+    for a in range(0, 360, 60)]
+LID_VENT_C = (15.4, Y_MID)
+FLOOR_VENT_C = ((IX0 + IX1) / 2, Y_MID)
+
+
+def honeycomb(cx, cy, z0, z1):
+    """Seven hexagonal holes, flats facing their neighbours."""
+    r = HEX_F / np.sqrt(3)           # corner radius
+    hexes = [Manifold.cylinder(z1 - z0, r, circular_segments=6).rotate([0, 0, 30])
+             .translate([cx + dx, cy + dy, z0]) for dx, dy in HEX_CENTERS]
+    return Manifold.batch_boolean(hexes, OpType.Add)
 
 
 def side(profile, y_face, outward):
@@ -198,13 +211,14 @@ def bottom():
         m -= box(IX1 - 0.1, yc - ANT_SLOT_W / 2, Z_CEIL - ANT_SLOT_D, OX1 + 0.1,
                  yc + ANT_SLOT_W / 2, Z_CEIL + 1)
 
-    # floor vents: slots across the floor under the middle of the board,
-    # inside the support ledge. A shallow channel in the underside carries
-    # each slot out past the side walls, so air flows even with the case
-    # flat on a table. The channel roof is a short bridge; no supports.
-    for xc in FLOOR_VENT_X:
-        m -= box(xc - VENT_W / 2, PCB_Y0 + 1.5, -1, xc + VENT_W / 2, PCB_Y1 - 1.5, FLOOR + 0.1)
-        m -= box(xc - VENT_W / 2, OY0 - 1, -1, xc + VENT_W / 2, OY1 + 1, VENT_CHANNEL)
+    # floor vents: honeycomb through the floor. Three shallow channels in the
+    # underside run along the case through the hexagon rows and out at both
+    # ends, so air reaches the vents with the case flat on a table. The
+    # channel roofs are short bridges; no supports.
+    m -= honeycomb(*FLOOR_VENT_C, -1, FLOOR + 0.1)
+    for dy in sorted({round(dy, 3) for _, dy in HEX_CENTERS}):
+        yc = FLOOR_VENT_C[1] + dy
+        m -= box(OX0 - 1, yc - 0.6, -1, OX1 + 1, yc + 0.6, VENT_CHANNEL)
     return m
 
 
@@ -223,9 +237,8 @@ def lid():
         m += box(ARM_X0, arm_y[0], Z_ARM_TIP, ARM_X1, arm_y[1], Z_CEIL + 0.01)
         m += prism_yz(side(HOOK, y_face - out * 0.01, out), ARM_X0, ARM_X1)
 
-    # vent slots through the top, clear of the latch arms and the flaps
-    for xc in LID_VENT_X:
-        m -= box(xc - VENT_W / 2, IY0 + 2.5, Z_CEIL - 1, xc + VENT_W / 2, IY1 - 2.5, Z_TOP + 1)
+    # honeycomb vent through the top, clear of the latch arms and the flaps
+    m -= honeycomb(*LID_VENT_C, Z_CEIL - 1, Z_TOP + 1)
 
     # button flaps: U-shaped slot, hinge toward the back, plunger under the
     # free end, letter debossed on top
