@@ -1,8 +1,10 @@
 # Case for the XIAO ESP32-S3
 
 A two-part snap-fit case, 23.9 × 24.4 × 8.4 mm. The lid has two flexible
-flaps marked **B** (BOOT) and **R** (RESET). Each flap has a plunger
-underneath that presses the button on the board.
+flaps for the BOOT and RESET buttons, with **B** and **R** carved into the lid
+beside them. Each flap is 0.6 mm thick so it gives under a finger, and a
+plunger underneath presses the button on the board. You should feel the
+button's click.
 
 The lid clicks shut with no glue. Two latch arms, one on each long side,
 reach down beside the board almost to the floor. Their hooks catch 0.45 mm
@@ -61,6 +63,7 @@ python3 -m venv .venv && .venv/bin/pip install manifold3d numpy matplotlib
 | --- | --- |
 | plungers miss the buttons | `BTN_X` (from the USB edge), `BTN_Y` (from the side edge) |
 | a button is pressed when the lid is closed, or doesn't click | `BTN_H`, `BTN_GAP` |
+| a flap is too stiff or too floppy | `FLAP_T` (flap thickness) |
 | the board is loose or tight | `CLR_SIDE` (sides), `CLR` (back), `PCB_T` |
 | the lid doesn't click, or is too hard to close | `ENGAGE` (hook depth), `ARM_T` (arm stiffness) |
 | the lid rattles or binds in the walls | `ARM_GAP` |
