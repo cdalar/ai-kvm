@@ -9,7 +9,14 @@
 # The report formats must match the Hid class in ai_hid_pi.py.
 set -euo pipefail
 
-G=/sys/kernel/config/usb_gadget/ai_hid
+G=/sys/kernel/config/usb_gadget/g1
+
+USB_VID=0x1c4f            # a common budget keyboard chip
+USB_PID=0x0002
+USB_MANUFACTURER="USB"
+USB_PRODUCT="USB Keyboard"
+# shellcheck disable=SC1091
+[ -r /etc/default/ai-hid-gadget ] && . /etc/default/ai-hid-gadget
 
 # Boot keyboard: 1 byte modifiers, 1 reserved, 6 key usages (0..255, so F13-F24
 # work); 5 LED bits out.
@@ -20,6 +27,7 @@ KBD_DESC='\x05\x01\x09\x06\xa1\x01\x05\x07\x19\xe0\x29\xe7\x15\x00\x25\x01\x75\x
 MOUSE_DESC='\x05\x01\x09\x02\xa1\x01\x09\x01\xa1\x00\x05\x09\x19\x01\x29\x03\x15\x00\x25\x01\x95\x03\x75\x01\x81\x02\x95\x01\x75\x05\x81\x03\x05\x01\x09\x30\x09\x31\x16\x00\x00\x26\xff\x7f\x75\x10\x95\x02\x81\x02\x09\x38\x15\x81\x25\x7f\x75\x08\x95\x01\x81\x06\x05\x0c\x0a\x38\x02\x15\x81\x25\x7f\x75\x08\x95\x01\x81\x06\xc0\xc0'
 
 down() {
+    [ "${1:-}" = old ] || down_old
     [ -d "$G" ] || return 0
     echo "" > "$G/UDC" 2>/dev/null || true
     rm -f "$G"/configs/c.1/hid.usb0 "$G"/configs/c.1/hid.usb1
@@ -28,21 +36,29 @@ down() {
     rmdir "$G"/strings/0x409 "$G" 2>/dev/null || true
 }
 
+down_old() {  # the gadget's name in earlier versions
+    local keep=$G
+    G=/sys/kernel/config/usb_gadget/ai_hid
+    down old
+    G=$keep
+}
+
 up() {
     modprobe libcomposite
     mountpoint -q /sys/kernel/config || mount -t configfs none /sys/kernel/config
     down
     mkdir -p "$G"
     cd "$G"
-    echo 0x1d6b > idVendor    # Linux Foundation
-    echo 0x0104 > idProduct   # Multifunction Composite Gadget
-    echo 0x0100 > bcdDevice
+    # Identify as a plain USB keyboard. Override any of these in
+    # /etc/default/ai-hid-gadget (USB_VID, USB_PID, USB_MANUFACTURER, USB_PRODUCT).
+    echo "$USB_VID" > idVendor
+    echo "$USB_PID" > idProduct
+    echo 0x0110 > bcdDevice
     echo 0x0200 > bcdUSB
     mkdir -p strings/0x409
-    echo "ai-kvm" > strings/0x409/manufacturer
-    echo "USB Keyboard" > strings/0x409/product
-    serial=$(awk '/Serial/ {print $3}' /proc/cpuinfo)
-    echo "${serial:-0000000000000001}" > strings/0x409/serialnumber
+    echo "$USB_MANUFACTURER" > strings/0x409/manufacturer
+    echo "$USB_PRODUCT" > strings/0x409/product
+    # no serial number and no configuration name, like most cheap keyboards
 
     mkdir -p functions/hid.usb0
     echo 1 > functions/hid.usb0/protocol      # keyboard
@@ -56,8 +72,7 @@ up() {
     echo 7 > functions/hid.usb1/report_length
     printf %b "$MOUSE_DESC" > functions/hid.usb1/report_desc
 
-    mkdir -p configs/c.1/strings/0x409
-    echo "keyboard + mouse" > configs/c.1/strings/0x409/configuration
+    mkdir -p configs/c.1
     echo 100 > configs/c.1/MaxPower
     ln -s functions/hid.usb0 configs/c.1/
     ln -s functions/hid.usb1 configs/c.1/
