@@ -24,7 +24,9 @@ fi
 cfg=/boot/firmware/config.txt
 [ -f "$cfg" ] || cfg=/boot/config.txt
 reboot_needed=no
-if ! grep -q '^dtoverlay=dwc2' "$cfg"; then
+# Look for this exact line: Raspberry Pi OS ships dtoverlay=dwc2,dr_mode=host
+# under [cm5], which does not apply to a Pi 4.
+if ! grep -q '^dtoverlay=dwc2,dr_mode=peripheral' "$cfg"; then
     printf '\n[all]\n# ai-kvm: USB-C port as a USB device (keyboard + mouse for the target)\ndtoverlay=dwc2,dr_mode=peripheral\n' >> "$cfg"
     reboot_needed=yes
 fi
@@ -46,7 +48,7 @@ token=$(cat /etc/ai-hid/token)
 # 4. Settings for the MCP server and the local agent, which run on the Pi
 envdir="$home/.config/ai-kvm"
 install -d -m 0700 -o "$user" -g "$(id -gn "$user")" "$envdir"
-if [ -f "$envdir/env" ]; then
+if grep -q '^AI_HID_TOKEN=.' "$envdir/env" 2>/dev/null; then
     echo "kept the existing $envdir/env; make sure it has AI_HID_URL=http://127.0.0.1 and the token from /etc/ai-hid/token"
 else
     (umask 077; printf 'AI_HID_URL=http://127.0.0.1\nAI_HID_TOKEN=%s\n' "$token" > "$envdir/env")
@@ -54,10 +56,16 @@ else
 fi
 usermod -aG video "$user"   # read the capture card
 
+# Write everything to the SD card now: if the power is cut soon after (for
+# example while moving the Pi to the target's USB port), files still only in
+# the page cache come back empty.
+sync
+
 systemctl daemon-reload
 systemctl enable ai-hid-gadget.service ai-hid.service >/dev/null
 if [ "$reboot_needed" = yes ]; then
     echo "Done. Reboot once (sudo reboot): the USB-C port switches to device mode."
+    echo "Shut down with 'sudo poweroff' before you unplug the power."
     echo "From then on, power the Pi through a USB-C power/data splitter (see pi/README.md)."
 else
     systemctl restart ai-hid-gadget.service ai-hid.service
