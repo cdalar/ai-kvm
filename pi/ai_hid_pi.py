@@ -497,7 +497,8 @@ class Api:
 
 def make_handler(api: Api) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
-        server_version = "ai-hid-pi"
+        server_version = "httpd"
+        sys_version = ""
 
         def _serve(self, method: str) -> None:
             n = int(self.headers.get("Content-Length") or 0)
