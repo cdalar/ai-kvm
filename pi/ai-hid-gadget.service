@@ -1,0 +1,12 @@
+[Unit]
+Description=ai-kvm: USB-C port as keyboard + mouse (HID gadget)
+After=sys-kernel-config.mount
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/ai-hid-gadget up
+ExecStop=/usr/local/sbin/ai-hid-gadget down
+
+[Install]
+WantedBy=multi-user.target

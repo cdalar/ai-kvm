@@ -1,0 +1,12 @@
+[Unit]
+Description=ai-kvm: keyboard + mouse HTTP API
+Requires=ai-hid-gadget.service
+After=ai-hid-gadget.service network.target
+
+[Service]
+ExecStart=/usr/bin/python3 /usr/local/lib/ai-hid/ai_hid_pi.py
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

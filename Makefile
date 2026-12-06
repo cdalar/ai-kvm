@@ -4,7 +4,7 @@
 #   make setup                 install arduino-cli's ESP32 core and ArduinoJson (pinned)
 #   make                       compile, write dist/<name>-full.bin (needs usb_ai_hid/secrets.h)
 #   make flash PORT=/dev/cu.usbmodem1101
-#   make test                  run the MCP server and agent tests (needs uv)
+#   make test                  run the MCP server, agent and Pi tests (needs uv)
 #   make clean
 #
 # FQBN and versions come from build.env, the same file CI reads.
@@ -46,7 +46,7 @@ flash: image
 MCP_DEPS := --with "mcp>=2.3,<3" --with "httpx>=0.27" --with "numpy>=1.26" \
             --with "opencv-python-headless>=4.9" --with pytest
 test:
-	uv run --no-project $(MCP_DEPS) pytest -q mcp/tests agent/tests
+	uv run --no-project $(MCP_DEPS) pytest -q mcp/tests agent/tests pi/tests
 
 clean:
 	rm -rf build-out dist

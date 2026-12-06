@@ -158,6 +158,14 @@ button. There is no unattended mode yet.
 - The capture card can only be open in one program: close Claude sessions
   using the `ai-kvm` MCP server first. The agent checks and tells you.
 
+## Raspberry Pi 4 instead (`pi/`)
+
+A Raspberry Pi 4 can do both jobs: its USB-C port becomes the keyboard and
+mouse, the capture card plugs into it, and the MCP server runs on it. Claude
+Code reaches it over SSH. `pi/ai_hid_pi.py` serves the same HTTP API as the
+firmware, so the MCP server and the agent need no changes. Setup and wiring
+(the Pi needs a USB-C power/data splitter) are in [`pi/`](pi/README.md).
+
 ## Case (`case/`)
 
 A 3D-printable snap-fit case for the XIAO, with press-through BOOT (B) and
@@ -166,7 +174,7 @@ RESET (R) buttons. STLs and print notes are in [`case/`](case/README.md).
 ## CI
 
 `ci.yml` compiles the firmware on every PR and push to `main`, against the
-placeholder `secrets.example.h`, and runs the MCP server and agent tests (`make test`). Dependabot keeps the GitHub Actions current;
+placeholder `secrets.example.h`, and runs the MCP server, agent and Pi tests (`make test`). Dependabot keeps the GitHub Actions current;
 the toolchain pins in `build.env` are bumped by hand.
 
 ## License
