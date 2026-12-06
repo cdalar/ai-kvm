@@ -1,8 +1,14 @@
 # Case for the XIAO ESP32-S3
 
-A two-part snap-fit case, 23.9 × 21.5 × 8.4 mm. The lid has two flexible
+A two-part snap-fit case, 23.9 × 24.4 × 8.4 mm. The lid has two flexible
 flaps marked **B** (BOOT) and **R** (RESET). Each flap has a plunger
 underneath that presses the button on the board.
+
+The lid clicks shut with no glue. Two latch arms, one on each long side,
+reach down beside the board almost to the floor. Their hooks catch 0.45 mm
+deep in grooves in the side walls. The front and back walls have vent
+slots: in the back wall they sit both below and above the board, and in the
+front wall they sit above it, on either side of the USB-C port.
 
 | File | What it is |
 | --- | --- |
@@ -16,7 +22,8 @@ underneath that presses the button on the board.
 - Load both STLs onto one plate. They need no supports in the orientation
   they come in.
 - 0.4 mm nozzle, 0.12 or 0.16 mm layer height (the walls and letters are
-  small), PLA or PETG.
+  small). PETG suits the latch arms best, since it bends further without
+  cracking. PLA works too.
 - Use the textured PEI plate if you have one. The lid's top face prints on
   the plate, so its texture becomes the case's top surface.
 - Optional: a light colour lets the orange LED show through the 1.4 mm top.
@@ -27,8 +34,8 @@ underneath that presses the button on the board.
    The board rests on a ledge around its edge.
 2. If you use the external antenna, lead the cable out through one of the two
    slots in the back wall.
-3. Press the lid on, with the B/R end over the USB-C end, until the side bumps
-   click into their grooves. To open it, pry at the back edge.
+3. Press the lid on, with the B/R end over the USB-C end, until both latch
+   arms click into their grooves. To open it, pry the lid up at one long side.
 
 With the USB-C end pointing away from you, B is on the left and R is on the
 right. To flash the board, hold B while you plug it in (`make flash` in the
@@ -50,6 +57,7 @@ python3 -m venv .venv && .venv/bin/pip install manifold3d numpy matplotlib
 | --- | --- |
 | plungers miss the buttons | `BTN_X` (from the USB edge), `BTN_Y` (from the side edge) |
 | a button is pressed when the lid is closed, or doesn't click | `BTN_H`, `BTN_GAP` |
-| the board is loose or tight | `CLR`, `PCB_T` |
-| the lid is too loose or too tight | `SNAP`, `LIP_CLR` |
+| the board is loose or tight | `CLR`, `SIDE_GAP`, `PCB_T` |
+| the lid doesn't click, or is too hard to close | `ENGAGE` (hook depth), `ARM_T` (arm stiffness) |
+| the lid rattles or binds in the walls | `ARM_GAP` |
 | the USB-C plug doesn't seat fully | `USB_OVERHANG` (sets the front wall thickness) |
