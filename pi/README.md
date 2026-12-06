@@ -21,14 +21,30 @@ Pi 4 ──Wi-Fi / Ethernet──► Claude Code (ssh)
 
 - Raspberry Pi 4 Model B, a microSD card (16 GB or more), and the official
   5 V 3 A USB-C power supply.
-- An HDMI-to-USB capture card. The MS2130 card the MCP server is tested with
-  works. Plug it into a blue USB 3 port.
+- An HDMI-to-USB capture card that shows up as a USB camera (UVC), such as
+  the MS2130 card the MCP server is tested with, or Waveshare's HDMI to USB
+  card. Plug it into a blue USB 3 port. On the Pi, `ls /dev/video*` and
+  `ai_hid_mcp.py --list-devices` show whether it was found.
 - **A USB-C power/data splitter** (a "USB-C Y splitter", often sold
   for PiKVM builds). The Pi's USB-C port is both its power input
   and its only USB device port. A target's USB port can't power a Pi 4, so
   the splitter takes the data lines from the target and the power from the
   power supply. Pick one that does not pass the target's 5 V through to the
   Pi, or the Pi and the target feed power into each other.
+
+### Without a splitter: power from the target
+
+To try it before buying a splitter, connect the target to the Pi's USB-C port
+with a plain USB-C to USB-C cable and no power supply. The Pi then runs on
+the target's power. This works only from a port that supplies 1.5 A or more,
+such as the USB-C/Thunderbolt ports on a Mac. A USB-A port (0.5 or 0.9 A)
+is not enough.
+
+- The Pi turns off whenever the target sleeps, reboots or shuts down, and
+  takes about 30 seconds to come back.
+- Check that the power is enough: `vcgencmd get_throttled` should print
+  `throttled=0x0`. Anything else means undervoltage. Use a splitter then.
+- Never connect the Pi's own power supply at the same time.
 
 ### One cable at the target
 
