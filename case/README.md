@@ -6,10 +6,10 @@ underneath that presses the button on the board.
 
 The lid clicks shut with no glue. Two latch arms, one on each long side,
 reach down beside the board almost to the floor. Their hooks catch 0.45 mm
-deep in grooves in the side walls. Vent slots go through the lid
-top, behind the buttons, and through the floor, under the board. Shallow
-channels under the floor let air reach the floor slots even when the case
-lies flat on a table. All the vents print without supports.
+deep in grooves in the side walls. Two honeycomb vents, each seven
+hexagonal holes, go through the lid top behind the buttons and through the
+floor under the board. Shallow channels under the floor let air reach the
+floor vent even when the case lies flat on a table. All the vents print without supports.
 
 | File | What it is |
 | --- | --- |
