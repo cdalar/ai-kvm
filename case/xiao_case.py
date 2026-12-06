@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Two-part snap-fit case for the Seeed XIAO ESP32-S3, with press-through
-BOOT (B) and RESET (R) buttons and vent slots in the front and back walls.
+BOOT (B) and RESET (R) buttons and vent slots in the lid top and the floor.
 
 The lid holds with two long latch arms, one per side. They hang down beside
 the board almost to the floor, so they bend easily and their hooks can catch
@@ -65,7 +65,8 @@ PRY_W = 4.0           # pry notches at the lid seam, over each latch arm
 PRY_D = 0.8           # depth into the wall from the outside
 PRY_H = 0.8           # depth down from the top of the wall
 VENT_W = 1.0          # vent slot width
-VENT_PITCH = 1.8      # back-wall vent spacing
+VENT_PITCH = 1.8      # vent slot spacing (lid top and floor)
+VENT_CHANNEL = 0.6    # depth of the air channels under the floor
 
 SEG = 48
 
@@ -154,6 +155,12 @@ GROOVE = [(-0.01, Z_ARM_TIP - 0.1), (GROOVE_D, Z_ARM_TIP - 0.1),
           (GROOVE_D, Z_CATCH - (GROOVE_D - ENGAGE)), (-0.01, Z_CATCH + ENGAGE + 0.01)]
 
 
+# lid vents run across the case behind the button flaps; floor vents run
+# across under the board, inside the support ledge
+LID_VENT_X = np.arange(10.6, IX1 - 1.2, VENT_PITCH)
+FLOOR_VENT_X = np.arange(2.5, IX1 - 1.6, VENT_PITCH)
+
+
 def side(profile, y_face, outward):
     """Map a (distance, Z) profile onto world (Y, Z) from a face at y_face."""
     return [(y_face + outward * d, z) for d, z in profile]
@@ -191,20 +198,13 @@ def bottom():
         m -= box(IX1 - 0.1, yc - ANT_SLOT_W / 2, Z_CEIL - ANT_SLOT_D, OX1 + 0.1,
                  yc + ANT_SLOT_W / 2, Z_CEIL + 1)
 
-    # vents. Back wall: a row of slots between the antenna slots, below and
-    # above the board. Front wall: three slots each side of the USB notch,
-    # above the board (the board edge sits against the wall lower down).
-    n = int((ANT_Y[1] - ANT_Y[0] - ANT_SLOT_W - 2 * 0.8 - VENT_W) // VENT_PITCH) + 1
-    for i in range(n):
-        yc = Y_MID + (i - (n - 1) / 2) * VENT_PITCH
-        m -= box(IX1 - 0.1, yc - VENT_W / 2, FLOOR + 0.4, OX1 + 0.1,
-                 yc + VENT_W / 2, Z_CEIL - 0.8)
-    usb_half = (USB_W + 0.8) / 2
-    for k in range(3):
-        d = usb_half + 0.6 + VENT_W / 2 + k * 1.6
-        for yc in (Y_MID - d, Y_MID + d):
-            m -= box(OX0 - 0.1, yc - VENT_W / 2, Z_PCB_TOP + 0.3, IX0 + 0.1,
-                     yc + VENT_W / 2, Z_CEIL - 0.6)
+    # floor vents: slots across the floor under the middle of the board,
+    # inside the support ledge. A shallow channel in the underside carries
+    # each slot out past the side walls, so air flows even with the case
+    # flat on a table. The channel roof is a short bridge; no supports.
+    for xc in FLOOR_VENT_X:
+        m -= box(xc - VENT_W / 2, PCB_Y0 + 1.5, -1, xc + VENT_W / 2, PCB_Y1 - 1.5, FLOOR + 0.1)
+        m -= box(xc - VENT_W / 2, OY0 - 1, -1, xc + VENT_W / 2, OY1 + 1, VENT_CHANNEL)
     return m
 
 
@@ -222,6 +222,10 @@ def lid():
         arm_y = sorted((y_face, y_face - out * ARM_T))
         m += box(ARM_X0, arm_y[0], Z_ARM_TIP, ARM_X1, arm_y[1], Z_CEIL + 0.01)
         m += prism_yz(side(HOOK, y_face - out * 0.01, out), ARM_X0, ARM_X1)
+
+    # vent slots through the top, clear of the latch arms and the flaps
+    for xc in LID_VENT_X:
+        m -= box(xc - VENT_W / 2, IY0 + 2.5, Z_CEIL - 1, xc + VENT_W / 2, IY1 - 2.5, Z_TOP + 1)
 
     # button flaps: U-shaped slot, hinge toward the back, plunger under the
     # free end, letter debossed on top
