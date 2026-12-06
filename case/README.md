@@ -35,7 +35,10 @@ front wall they sit above it, on either side of the USB-C port.
 2. If you use the external antenna, lead the cable out through one of the two
    slots in the back wall.
 3. Press the lid on, with the B/R end over the USB-C end, until both latch
-   arms click into their grooves. To open it, pry the lid up at one long side.
+   arms click into their grooves.
+4. To open it, put a fingernail or a coin into the notch at the seam on one
+   long side and lift. The notch sits right over the latch hook, so the hook
+   slips out of its groove. Then tilt the lid to free the other side.
 
 With the USB-C end pointing away from you, B is on the left and R is on the
 right. To flash the board, hold B while you plug it in (`make flash` in the
@@ -60,4 +63,5 @@ python3 -m venv .venv && .venv/bin/pip install manifold3d numpy matplotlib
 | the board is loose or tight | `CLR`, `SIDE_GAP`, `PCB_T` |
 | the lid doesn't click, or is too hard to close | `ENGAGE` (hook depth), `ARM_T` (arm stiffness) |
 | the lid rattles or binds in the walls | `ARM_GAP` |
+| the pry notch is too small for your nail or tool | `PRY_W`, `PRY_D`, `PRY_H` |
 | the USB-C plug doesn't seat fully | `USB_OVERHANG` (sets the front wall thickness) |

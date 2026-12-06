@@ -61,6 +61,9 @@ LABEL_DEPTH = 0.5     # B / R letters debossed into the flaps
 LABEL_SIZE = 3.2
 ANT_SLOT_W = 1.8      # antenna (U.FL) cable slots in the back wall
 ANT_SLOT_D = 3.0
+PRY_W = 4.0           # pry notches at the lid seam, over each latch arm
+PRY_D = 0.8           # depth into the wall from the outside
+PRY_H = 0.8           # depth down from the top of the wall
 VENT_W = 1.0          # vent slot width
 VENT_PITCH = 1.8      # back-wall vent spacing
 
@@ -176,6 +179,12 @@ def bottom():
     # grooves in the side walls that the latch hooks click into
     for y_face, out in ((IY0, -1), (IY1, 1)):
         m -= prism_yz(side(GROOVE, y_face, out), ARM_X0 - 0.3, ARM_X1 + 0.3)
+
+    # pry notches: a fingernail or coin fits under the lid edge here, right
+    # over the latch hook, to lift the lid off
+    px = (ARM_X0 + ARM_X1) / 2
+    for y0, y1 in ((OY0 - 1, OY0 + PRY_D), (OY1 - PRY_D, OY1 + 1)):
+        m -= box(px - PRY_W / 2, y0, Z_CEIL - PRY_H, px + PRY_W / 2, y1, Z_CEIL + 1)
 
     # antenna cable slots in the back wall, at both corners, open at the top
     for yc in ANT_Y:
