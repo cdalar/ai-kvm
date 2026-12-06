@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """Two-part snap-fit case for the Seeed XIAO ESP32-S3, with press-through
-BOOT (B) and RESET (R) buttons.
+BOOT (B) and RESET (R) buttons and vent slots in the front and back walls.
+
+The lid holds with two long latch arms, one per side. They hang down beside
+the board almost to the floor, so they bend easily and their hooks can catch
+0.5 mm deep in grooves in the side walls: the lid clicks shut without glue.
 
 Writes print-ready STLs (already oriented for the bed) next to this file:
   xiao_case_bottom.stl  - tray, print as is (floor on the bed)
@@ -38,15 +42,17 @@ BTN_H = 1.0           # button top above the PCB
 BTN_GAP = 0.5         # air between plunger and button (no preload)
 
 # --- Case -------------------------------------------------------------------
-CLR = 0.25            # board-to-wall clearance (sides and back)
+CLR = 0.25            # board-to-wall clearance at the back
+SIDE_GAP = 1.7        # board edge to side wall: room for the latch arms
 WALL = 1.6
 FLOOR = 1.2
 TOP = 1.4             # lid plate thickness
 R_CORNER = 2.0
-LIP_H = 1.4           # lid lip that drops inside the walls
-LIP_T = 0.9
-LIP_CLR = 0.15        # lip-to-wall clearance
-SNAP = 0.35           # snap bump height
+ARM_T = 0.8           # latch arm thickness (thinner = softer click)
+ARM_W = 6.5           # latch arm width along the case
+ARM_X0 = 10.0         # where the arm starts, from the USB edge
+ARM_GAP = 0.15        # arm-to-wall clearance
+ENGAGE = 0.45         # how deep the hook catches in the wall groove
 FLAP_W = 4.4          # button flap width
 FLAP_L = 8.0          # button flap length (longer = softer)
 FLAP_SLOT = 0.5       # gap cut around each flap
@@ -55,6 +61,8 @@ LABEL_DEPTH = 0.5     # B / R letters debossed into the flaps
 LABEL_SIZE = 3.2
 ANT_SLOT_W = 1.8      # antenna (U.FL) cable slots in the back wall
 ANT_SLOT_D = 3.0
+VENT_W = 1.0          # vent slot width
+VENT_PITCH = 1.8      # back-wall vent spacing
 
 SEG = 48
 
@@ -89,6 +97,15 @@ def usb_notch(y_mid, z_mid, w, h, x0, x1):
         np.array([[0, 0, 1, x0], [1, 0, 0, y_mid], [0, 1, 0, z_mid]], dtype=float))
 
 
+def prism_yz(pts, x0, x1):
+    """Polygon given in (Y, Z), extruded along X from x0 to x1."""
+    cs = CrossSection([np.asarray(pts, dtype=float)], FillRule.EvenOdd)
+    if cs.area() < 0:
+        cs = CrossSection([np.asarray(pts[::-1], dtype=float)], FillRule.EvenOdd)
+    return Manifold.extrude(cs, x1 - x0).transform(
+        np.array([[0, 0, 1, x0], [1, 0, 0, 0], [0, 1, 0, 0]], dtype=float))
+
+
 def text_solid(s, size, depth):
     """Extruded text, centered on the origin, from the system sans font."""
     tp = TextPath((0, 0), s, size=size, prop=FontProperties(family="DejaVu Sans", weight="bold"))
@@ -102,45 +119,83 @@ def text_solid(s, size, depth):
 # --- Derived layout ---------------------------------------------------------
 FRONT_WALL = USB_OVERHANG          # receptacle face ends flush with the outside
 IX0, IX1 = 0.0, PCB_L + CLR        # cavity X (PCB front edge rests on the wall)
-IY0, IY1 = 0.0, PCB_W + 2 * CLR
+IY0, IY1 = 0.0, PCB_W + 2 * SIDE_GAP
 OX0, OX1 = IX0 - FRONT_WALL, IX1 + WALL
 OY0, OY1 = IY0 - WALL, IY1 + WALL
-PCB_Y0 = CLR
+PCB_Y0, PCB_Y1 = SIDE_GAP, SIDE_GAP + PCB_W
 Z_PCB_BOT = FLOOR + BOTTOM_CLEAR
 Z_PCB_TOP = Z_PCB_BOT + PCB_T
 Z_CEIL = Z_PCB_TOP + COMP_H        # inside of the lid
 Z_TOP = Z_CEIL + TOP
-Z_LIP_BOT = Z_CEIL - LIP_H
-Z_SNAP = Z_LIP_BOT + LIP_H * 0.45
+Y_MID = (IY0 + IY1) / 2
 
 ANT_Y = (IY0 + 2.0, IY1 - 2.0)
 BUTTONS = {  # label -> (x, y) of the button center
     "B": (BTN_X, PCB_Y0 + BTN_Y),
-    "R": (BTN_X, PCB_Y0 + PCB_W - BTN_Y),
+    "R": (BTN_X, PCB_Y1 - BTN_Y),
 }
-RIM_X0 = BTN_X - PLUNGER_D / 2 - 0.4 + FLAP_L + 0.6   # lip starts behind the flaps
+
+# Latch hook, as a profile of (distance out from the arm face, Z). It has a
+# shallow lead-in at the bottom, so the arm slides in, and a 45-degree catch
+# on top, so the lid holds but can still be pried off.
+ARM_X1 = ARM_X0 + ARM_W
+HOOK_OUT = ARM_GAP + ENGAGE
+Z_ARM_TIP = FLOOR + 0.4
+RAMP_H = 1.0
+Z_CATCH = Z_ARM_TIP + RAMP_H + 0.2   # where the catch face starts
+HOOK = [(0, Z_ARM_TIP), (0.1, Z_ARM_TIP), (HOOK_OUT, Z_ARM_TIP + RAMP_H),
+        (HOOK_OUT, Z_CATCH), (0, Z_CATCH + HOOK_OUT)]
+# wall groove, as (depth into the wall, Z); its top follows the catch face
+GROOVE_D = ENGAGE + 0.1
+GROOVE = [(-0.01, Z_ARM_TIP - 0.1), (GROOVE_D, Z_ARM_TIP - 0.1),
+          (GROOVE_D, Z_CATCH - (GROOVE_D - ENGAGE)), (-0.01, Z_CATCH + ENGAGE + 0.01)]
+
+
+def side(profile, y_face, outward):
+    """Map a (distance, Z) profile onto world (Y, Z) from a face at y_face."""
+    return [(y_face + outward * d, z) for d, z in profile]
 
 
 def bottom():
     shell = rrect(OX0, OY0, OX1, OY1, R_CORNER, 0, Z_CEIL)
     cavity = box(IX0, IY0, FLOOR, IX1, IY1, Z_CEIL + 1)
+    m = shell - cavity
+
     # support ledge under the PCB edge, leaving the middle free
-    ledge = box(IX0, IY0, FLOOR, IX1, IY1, Z_PCB_BOT) - box(
-        IX0 + 1.0, IY0 + 1.0, FLOOR - 0.1, IX1 - 1.0, IY1 - 1.0, Z_PCB_BOT + 0.1)
-    m = shell - cavity + ledge
+    m += box(IX0, PCB_Y0, FLOOR - 0.01, IX1, PCB_Y1, Z_PCB_BOT) - box(
+        IX0 + 1.0, PCB_Y0 + 1.0, FLOOR - 0.1, IX1 - 1.0, PCB_Y1 - 1.0, Z_PCB_BOT + 0.1)
+    # ribs that hold the board centered, in front of and behind the latch arms
+    for x0, x1 in ((IX0, ARM_X0 - 0.3), (ARM_X1 + 0.3, IX1)):
+        m += box(x0, IY0 - 0.01, FLOOR - 0.01, x1, PCB_Y0 - CLR, Z_PCB_TOP + 0.6)
+        m += box(x0, PCB_Y1 + CLR, FLOOR - 0.01, x1, IY1 + 0.01, Z_PCB_TOP + 0.6)
 
     # USB-C receptacle notch; its face ends flush with the outside of the wall
-    m -= usb_notch((IY0 + IY1) / 2, Z_PCB_TOP + USB_H / 2, USB_W + 0.8, USB_H + 0.8,
+    m -= usb_notch(Y_MID, Z_PCB_TOP + USB_H / 2, USB_W + 0.8, USB_H + 0.8,
                    OX0 - 1, IX0 + 0.5)
 
-    # snap grooves on the inside of the long walls (the lid bumps click in)
-    for y0, y1 in ((IY0 - SNAP - 0.15, IY0 + 0.01), (IY1 - 0.01, IY1 + SNAP + 0.15)):
-        m -= box(RIM_X0 - 0.5, y0, Z_SNAP - SNAP - 0.25, IX1 - 1.0, y1, Z_SNAP + SNAP + 0.25)
+    # grooves in the side walls that the latch hooks click into
+    for y_face, out in ((IY0, -1), (IY1, 1)):
+        m -= prism_yz(side(GROOVE, y_face, out), ARM_X0 - 0.3, ARM_X1 + 0.3)
 
     # antenna cable slots in the back wall, at both corners, open at the top
     for yc in ANT_Y:
         m -= box(IX1 - 0.1, yc - ANT_SLOT_W / 2, Z_CEIL - ANT_SLOT_D, OX1 + 0.1,
                  yc + ANT_SLOT_W / 2, Z_CEIL + 1)
+
+    # vents. Back wall: a row of slots between the antenna slots, below and
+    # above the board. Front wall: three slots each side of the USB notch,
+    # above the board (the board edge sits against the wall lower down).
+    n = int((ANT_Y[1] - ANT_Y[0] - ANT_SLOT_W - 2 * 0.8 - VENT_W) // VENT_PITCH) + 1
+    for i in range(n):
+        yc = Y_MID + (i - (n - 1) / 2) * VENT_PITCH
+        m -= box(IX1 - 0.1, yc - VENT_W / 2, FLOOR + 0.4, OX1 + 0.1,
+                 yc + VENT_W / 2, Z_CEIL - 0.8)
+    usb_half = (USB_W + 0.8) / 2
+    for k in range(3):
+        d = usb_half + 0.6 + VENT_W / 2 + k * 1.6
+        for yc in (Y_MID - d, Y_MID + d):
+            m -= box(OX0 - 0.1, yc - VENT_W / 2, Z_PCB_TOP + 0.3, IX0 + 0.1,
+                     yc + VENT_W / 2, Z_CEIL - 0.6)
     return m
 
 
@@ -152,20 +207,12 @@ def flap_box(bx):
 def lid():
     m = rrect(OX0, OY0, OX1, OY1, R_CORNER, Z_CEIL, Z_TOP)
 
-    # lip: a rim inside the walls along both long sides and the back. It stops
-    # short of the button flaps so they stay free.
-    lx1 = IX1 - LIP_CLR
-    ly0, ly1 = IY0 + LIP_CLR, IY1 - LIP_CLR
-    rim = box(RIM_X0, ly0, Z_LIP_BOT, lx1, ly1, Z_CEIL + 0.01) - box(
-        RIM_X0 - 1, ly0 + LIP_T, Z_LIP_BOT - 1, lx1 - LIP_T, ly1 - LIP_T, Z_CEIL + 1)
-    for yc in ANT_Y:  # room for the antenna cable
-        rim -= box(lx1 - LIP_T - 0.1, yc - ANT_SLOT_W / 2 - 0.3, Z_LIP_BOT - 1,
-                   lx1 + 1, yc + ANT_SLOT_W / 2 + 0.3, Z_CEIL + 1)
-    # snap bumps along the long sides (the inner half merges into the lip)
-    for y in (ly0, ly1):
-        rim += Manifold.cylinder(IX1 - RIM_X0 - 2.5, SNAP, circular_segments=SEG) \
-            .rotate([0, 90, 0]).translate([RIM_X0 + 0.5, y, Z_SNAP])
-    m += rim
+    # latch arms: hang down inside each long wall, beside the board, with a
+    # hook at the tip that clicks into the wall groove
+    for y_face, out in ((IY0 + ARM_GAP, -1), (IY1 - ARM_GAP, 1)):
+        arm_y = sorted((y_face, y_face - out * ARM_T))
+        m += box(ARM_X0, arm_y[0], Z_ARM_TIP, ARM_X1, arm_y[1], Z_CEIL + 0.01)
+        m += prism_yz(side(HOOK, y_face - out * 0.01, out), ARM_X0, ARM_X1)
 
     # button flaps: U-shaped slot, hinge toward the back, plunger under the
     # free end, letter debossed on top
