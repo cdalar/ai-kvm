@@ -252,6 +252,15 @@ def test_keyboard_descriptor_matches_8_byte_reports():
     assert input_report_bits(d) == 8 * 8
 
 
+def test_descriptors_are_written_in_one_write():
+    """configfs keeps only the last write() to report_desc, so a descriptor
+    holding a 0x0a byte must not be written with a bare printf."""
+    src = open(os.path.join(HERE, "..", "ai-hid-gadget.sh")).read()
+    assert 0x0A in descriptor("MOUSE_DESC")
+    assert not re.search(r"printf[^|\n]*>\s*\S*report_desc", src)
+    assert re.search(r"write_desc\(\)\s*\{[^}]*dd [^}]*iflag=fullblock", src)
+
+
 def test_mouse_descriptor_matches_7_byte_reports():
     d = descriptor("MOUSE_DESC")
     assert input_report_bits(d) == 7 * 8 == len(mouse(0, 0, 0)) * 8

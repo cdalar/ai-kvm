@@ -26,6 +26,13 @@ KBD_DESC='\x05\x01\x09\x06\xa1\x01\x05\x07\x19\xe0\x29\xe7\x15\x00\x25\x01\x75\x
 # wheel -127..127, horizontal pan (AC Pan) -127..127. 7 bytes.
 MOUSE_DESC='\x05\x01\x09\x02\xa1\x01\x09\x01\xa1\x00\x05\x09\x19\x01\x29\x03\x15\x00\x25\x01\x95\x03\x75\x01\x81\x02\x95\x01\x75\x05\x81\x03\x05\x01\x09\x30\x09\x31\x16\x00\x00\x26\xff\x7f\x75\x10\x95\x02\x81\x02\x09\x38\x15\x81\x25\x7f\x75\x08\x95\x01\x81\x06\x05\x0c\x0a\x38\x02\x15\x81\x25\x7f\x75\x08\x95\x01\x81\x06\xc0\xc0'
 
+# configfs keeps only the last write() to report_desc, and printf splits its
+# output at the 0x0a byte in the mouse descriptor. dd collects the whole
+# descriptor first and writes it in one go.
+write_desc() {
+    printf %b "$2" | dd of="$1" bs=4096 iflag=fullblock status=none
+}
+
 down() {
     [ "${1:-}" = old ] || down_old
     [ -d "$G" ] || return 0
@@ -64,13 +71,13 @@ up() {
     echo 1 > functions/hid.usb0/protocol      # keyboard
     echo 1 > functions/hid.usb0/subclass      # boot interface
     echo 8 > functions/hid.usb0/report_length
-    printf %b "$KBD_DESC" > functions/hid.usb0/report_desc
+    write_desc functions/hid.usb0/report_desc "$KBD_DESC"
 
     mkdir -p functions/hid.usb1
     echo 0 > functions/hid.usb1/protocol      # not a boot mouse: it is absolute
     echo 0 > functions/hid.usb1/subclass
     echo 7 > functions/hid.usb1/report_length
-    printf %b "$MOUSE_DESC" > functions/hid.usb1/report_desc
+    write_desc functions/hid.usb1/report_desc "$MOUSE_DESC"
 
     mkdir -p configs/c.1
     echo 100 > configs/c.1/MaxPower
@@ -82,6 +89,11 @@ up() {
         echo "no USB device controller: is dtoverlay=dwc2,dr_mode=peripheral in config.txt? (reboot after adding it)" >&2
         exit 1
     fi
+    for f in hid.usb0:$KBD_DESC hid.usb1:$MOUSE_DESC; do
+        want=$(printf %b "${f#*:}" | wc -c)
+        got=$(wc -c < "functions/${f%%:*}/report_desc")
+        [ "$want" -eq "$got" ] || { echo "${f%%:*}: report descriptor is $got bytes, expected $want" >&2; exit 1; }
+    done
     echo "$udc" > UDC
 }
 
