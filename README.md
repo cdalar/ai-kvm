@@ -109,6 +109,7 @@ Configuration comes from the environment:
 | `AI_HID_CAPTURE` | `auto` | index or `/dev/videoN`; `--list-devices` shows them |
 | `AI_HID_SHOT_WIDTH` | `1280` | screenshots are scaled to this width |
 | `AI_HID_CROP` | `auto` | `none`, or `x,y,w,h` in capture pixels |
+| `AI_HID_COORDS` | `pixels` | `1000`: mouse tools take 0–1000 of the screenshot, as Qwen-VL and Holo models answer |
 
 Check the setup without an AI: `uv run --script mcp/ai_hid_mcp.py --snapshot shot.jpg`.
 

@@ -111,6 +111,25 @@ def test_pixels_map_to_target_fraction(shot_width):
         cap.close()
 
 
+def test_1000_mode_maps_without_a_screenshot():
+    cap = capture_of(desktop(bar=96))
+    try:
+        screen = m.Screen(cap, 1280, coords="1000")
+        assert screen.to_fraction(500, 250) == (0.5, 0.25)
+        assert screen.to_fraction(1000, 1000) == (1.0, 1.0)
+        with pytest.raises(ValueError):
+            screen.to_fraction(1001, 0)
+        step = m.convert_step(screen, {"click": {"x": 100, "y": 900}})
+        assert step["click"]["x"] == 0.1 and step["click"]["y"] == 0.9
+    finally:
+        cap.close()
+
+
+def test_bad_coords_mode():
+    with pytest.raises(ValueError):
+        m.Screen(None, 1280, coords="percent")
+
+
 def test_blank_frame_is_flagged_and_keeps_geometry(monkeypatch):
     monkeypatch.setattr(m, "WARMUP_S", 0)
     card = FakeCard([desktop(bar=96)])

@@ -21,6 +21,9 @@ Configuration (environment):
   AI_HID_SHOT_WIDTH   width screenshots are scaled to, default 1280
   AI_HID_CROP         "auto" (default: strip black side/top bars), "none",
                       or "x,y,w,h" in capture pixels
+  AI_HID_COORDS       "pixels" (default): mouse tools take screenshot pixels;
+                      "1000": they take 0-1000 of the screenshot, the convention
+                      of many vision models (Qwen-VL, Holo)
 
 Run `ai_hid_mcp.py --list-devices` to see capture devices, or
 `ai_hid_mcp.py --snapshot out.jpg` to save one screenshot and exit.
@@ -224,7 +227,11 @@ class Shot:
 
 
 class Screen:
-    def __init__(self, capture: Capture, shot_width: int = 1280, crop: Box | None = None):
+    def __init__(self, capture: Capture, shot_width: int = 1280, crop: Box | None = None,
+                 coords: str = "pixels"):
+        if coords not in ("pixels", "1000"):
+            raise ValueError(f'AI_HID_COORDS must be "pixels" or "1000", not {coords!r}')
+        self.coords = coords
         self.capture = capture
         self.shot_width = shot_width
         self.crop = crop
@@ -262,7 +269,13 @@ class Screen:
         return Shot(buf.tobytes(), out_w, out_h, blank, box)
 
     def to_fraction(self, x: float, y: float) -> tuple[float, float]:
-        """Screenshot pixel (as the model saw it) -> 0..1 of the target screen."""
+        """A point in the screenshot (as the model saw it) -> 0..1 of the target screen.
+
+        In "1000" mode the point is 0-1000 of the screenshot on both axes."""
+        if self.coords == "1000":
+            if not (0 <= x <= 1000 and 0 <= y <= 1000):
+                raise ValueError(f"({x}, {y}) is outside 0-1000; coordinates are 0-1000 of the screenshot")
+            return min(x / 1000, 1.0), min(y / 1000, 1.0)
         if self.size is None:
             self.shoot()
         w, h = self.size  # type: ignore[misc]
@@ -319,12 +332,18 @@ class Device:
 
 # ---- MCP tools -------------------------------------------------------------
 
+COORDS_NOTE = {
+    "pixels": "Coordinates for mouse tools are pixels in the most recent screenshot.",
+    "1000": "Coordinates for mouse tools are 0-1000 of the most recent screenshot on\n"
+            "  both axes: (0,0) is top-left, (1000,1000) bottom-right, whatever its size.",
+}
+
 INSTRUCTIONS = """\
 These tools operate a separate physical computer (the target) through a USB
 keyboard and mouse, and show its screen through an HDMI capture card.
 
 - Call screenshot() before acting, and again after anything that changes the
-  screen. Coordinates for mouse tools are pixels in the most recent screenshot.
+  screen. {coords}
 - Wait for windows and apps to finish opening before typing into them, or the
   keystrokes are lost. Pass screenshot_after_ms to see the result of an action.
 - Text is typed with a US keyboard layout; only US-ASCII characters work.
@@ -335,11 +354,13 @@ keyboard and mouse, and show its screen through an HDMI capture card.
 def build_server(screen: Screen, device: Device):
     from mcp.server.mcpserver import Image, MCPServer
 
-    mcp = MCPServer("ai-kvm", instructions=INSTRUCTIONS)
+    mcp = MCPServer("ai-kvm", instructions=INSTRUCTIONS.format(coords=COORDS_NOTE[screen.coords]))
 
     def shot_content(note: str = "") -> list:
         s = screen.shoot()
         text = f"Screenshot {s.width}x{s.height}."
+        if screen.coords == "1000":
+            text += " Mouse coordinates are 0-1000 of this image."
         if s.blank:
             text += " WARNING: the frame is blank (target asleep, no signal, or HDCP)."
         if note:
@@ -374,14 +395,14 @@ def build_server(screen: Screen, device: Device):
 
     @mcp.tool()
     def move_mouse(x: float, y: float, screenshot_after_ms: int = 0) -> Any:
-        """Move the pointer to pixel (x, y) of the latest screenshot."""
+        """Move the pointer to point (x, y) of the latest screenshot."""
         fx, fy = screen.to_fraction(x, y)
         device.call("mouse/move", {"x": fx, "y": fy})
         return done(f"Moved to ({x}, {y}).", screenshot_after_ms)
 
     @mcp.tool()
     def click(x: float, y: float, button: str = "left", count: int = 1, screenshot_after_ms: int = 0) -> Any:
-        """Click at pixel (x, y) of the latest screenshot. button: left, right or
+        """Click at point (x, y) of the latest screenshot. button: left, right or
         middle. count 2 double-clicks."""
         fx, fy = screen.to_fraction(x, y)
         device.call("mouse/click", {"x": fx, "y": fy, "button": button, "count": count})
@@ -390,7 +411,7 @@ def build_server(screen: Screen, device: Device):
     @mcp.tool()
     def drag(from_x: float, from_y: float, to_x: float, to_y: float, button: str = "left",
              duration_ms: int = 300, screenshot_after_ms: int = 0) -> Any:
-        """Press at one screenshot pixel, move to another, release (select, move windows)."""
+        """Press at one screenshot point, move to another, release (select, move windows)."""
         a, b = screen.to_fraction(from_x, from_y), screen.to_fraction(to_x, to_y)
         device.call("mouse/drag", {"from": list(a), "to": list(b), "button": button,
                                    "duration_ms": duration_ms})
@@ -408,7 +429,7 @@ def build_server(screen: Screen, device: Device):
         {"keys": [...]}, {"text": "..."}, {"sleep_ms": n}, {"move": {"x","y"}},
         {"click": {"x","y","button","count"}}, {"drag": {"from":[x,y],"to":[x,y]}},
         {"scroll": {"dy","dx"}}; optional "hold": [keys] keeps keys down around it.
-        x/y are screenshot pixels, as in the other tools."""
+        x/y are screenshot points, as in the other tools."""
         device.call("sequence", {"steps": [convert_step(screen, s) for s in steps]},
                     timeout=10 + sequence_seconds(steps))
         return done(f"Ran {len(steps)} steps.", screenshot_after_ms)
@@ -441,7 +462,7 @@ def build_server(screen: Screen, device: Device):
 
 
 def convert_step(screen: Screen, step: dict) -> dict:
-    """Map screenshot pixels in a sequence step to the device's 0..1 range."""
+    """Map screenshot points in a sequence step to the device's 0..1 range."""
     step = dict(step)
     for kind in ("move", "click"):
         if isinstance(step.get(kind), dict) and "x" in step[kind] and "y" in step[kind]:
@@ -512,7 +533,8 @@ def main(argv: list[str]) -> int:
 
     capture = Capture(Capture.open_card(os.environ.get("AI_HID_CAPTURE", "auto")))
     screen = Screen(capture, int(os.environ.get("AI_HID_SHOT_WIDTH", "1280")),
-                    parse_crop(os.environ.get("AI_HID_CROP", "auto")))
+                    parse_crop(os.environ.get("AI_HID_CROP", "auto")),
+                    os.environ.get("AI_HID_COORDS", "pixels").strip().lower())
 
     if "--snapshot" in argv:
         out = argv[argv.index("--snapshot") + 1]
