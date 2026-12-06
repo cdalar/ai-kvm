@@ -38,7 +38,7 @@ BOTTOM_CLEAR = 1.0    # room under the PCB for pads / the B2B connector
 # nearest long edge (Y). B is on the left with the USB end facing away from you.
 BTN_X = 2.6
 BTN_Y = 2.4
-BTN_H = 1.0           # button top above the PCB
+BTN_H = 0.5           # button top above the PCB (1.0 left the plungers short)
 BTN_GAP = 0.2         # air between plunger and button (no preload)
 
 # --- Case -------------------------------------------------------------------
