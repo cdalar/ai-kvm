@@ -44,6 +44,10 @@ private. (A later milestone replaces this with on-device setup.)
 Plug the board into the target. The orange LED stays on until it joins Wi-Fi.
 It is then reachable as `http://ai-hid.local`.
 
+To the target the board is a plain keyboard: VID:PID `1c4f:0002`,
+manufacturer "USB", product "USB Keyboard", no serial number, and no other
+strings. The Pi gadget uses the same identity.
+
 ### API
 
 Every request needs `Authorization: Bearer <token>`. `scripts/ai-hid.sh` adds
