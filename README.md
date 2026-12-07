@@ -96,6 +96,12 @@ types on the target:
 - **Mouse jiggle:** keeps the target awake. On by default: when nothing was
   sent for 60 s, the pointer moves one step and straight back. Turn it off or
   change the interval here; the setting survives reboots.
+- **Target keyboard layout:** tick "US International (dead keys)" when the
+  target uses that layout and can't be switched to plain US. There `" ' ` ~ ^`
+  wait for the next key to form an accent, so a quote before Enter vanishes and
+  the shell shows `>`. With the box ticked, the page types a space after each of
+  them, which makes the layout print the character itself. The choice is kept
+  in that browser; the API, CLI and MCP tools don't apply it.
 - **Shortcuts:** buttons for macOS and Windows shortcuts the browser would
   otherwise keep (Cmd+Tab, Cmd+Q, Ctrl+Alt+Del), and a box for any combination.
 

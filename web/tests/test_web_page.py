@@ -35,3 +35,14 @@ def test_page_only_uses_keys_the_device_knows():
             assert len(k) == 1 or k in known, f"{combo}: unknown key {k}"
     for name in re.findall(r':\s*"([a-z0-9]+)"', html.split("const SPECIAL")[1].split("};")[0]):
         assert name in known, f"SPECIAL maps to unknown key {name}"
+
+
+def test_dead_key_option_covers_the_us_international_dead_keys():
+    html = open(os.path.join(ROOT, "web", "index.html"), encoding="utf-8").read()
+    assert 'id="deadKeys"' in html
+    cls = re.search(r"text\.replace\(/\[([^\]]+)\]/g, \(c\) => c \+ \" \"\)", html)
+    assert cls, "forLayout should follow each dead key with a space"
+    assert set(cls.group(1)) == set("\"'`~^")
+    # Both typing paths go through it.
+    assert "text = forLayout(text);" in html
+    assert "const text = forLayout(pendingText);" in html
