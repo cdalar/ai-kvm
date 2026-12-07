@@ -44,7 +44,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "mcp"))
 from ai_hid_mcp import (  # noqa: E402
-    Capture, CaptureError, Device, DeviceError, Screen, parse_crop,
+    DEFAULT_URL, Capture, CaptureError, Device, DeviceError, Screen, parse_crop, tls_verify,
 )
 
 DEFAULT_LLM_URL = "http://127.0.0.1:8082/v1"
@@ -406,7 +406,8 @@ def main(argv: list[str]) -> int:
     capture = Capture(Capture.open_card(os.environ.get("AI_HID_CAPTURE", "auto")))
     screen = Screen(capture, int(os.environ.get("AI_HID_SHOT_WIDTH", "1280")),
                     parse_crop(os.environ.get("AI_HID_CROP", "auto")))
-    device = Device(os.environ.get("AI_HID_URL", "http://ai-hid.local"), os.environ.get("AI_HID_TOKEN", ""))
+    device = Device(os.environ.get("AI_HID_URL", DEFAULT_URL), os.environ.get("AI_HID_TOKEN", ""),
+                    verify=tls_verify())
     llm = LLM(llm_url, os.environ.get("AI_KVM_LLM_MODEL", DEFAULT_MODEL), think=args.think)
     log_dir = Path.home() / ".local/state/ai-kvm/runs" / dt.datetime.now().strftime("%Y%m%d-%H%M%S")
 

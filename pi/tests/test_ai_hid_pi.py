@@ -315,6 +315,65 @@ def test_find_page_uses_the_repo_copy():
     assert p.find_page() is not None and p.find_page().name == "index.html"
 
 
+def make_cert(tmp_path):
+    if not shutil.which("openssl"):
+        pytest.skip("openssl not found")
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+                    "-keyout", str(tmp_path / "key.pem"), "-out", str(tmp_path / "cert.pem"),
+                    "-subj", "/CN=localhost", "-addext", "subjectAltName=IP:127.0.0.1"],
+                   check=True, capture_output=True)
+    return str(tmp_path)
+
+
+def test_https_round_trip(api, tmp_path):
+    import ssl
+    d = make_cert(tmp_path)
+    server = p.TLSServer(("127.0.0.1", 0), p.make_handler(api), p.tls_context(d))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        ctx = ssl.create_default_context(cafile=os.path.join(d, "cert.pem"))
+        url = f"https://127.0.0.1:{server.server_address[1]}/keys"
+        req = urllib.request.Request(url, data=b'{"keys":["enter"]}', method="POST",
+                                     headers={"Authorization": AUTH, "Content-Type": "application/json"})
+        with urllib.request.urlopen(req, context=ctx) as r:
+            assert json.load(r)["ok"] is True
+        assert api.kbd.reports[0] == kbd(0, 0x28)
+    finally:
+        server.shutdown()
+
+
+def test_tls_context_needs_both_files(tmp_path):
+    assert p.tls_context(str(tmp_path)) is None
+
+
+def test_plain_http_redirects_remote_clients(api, monkeypatch):
+    import http.client
+    monkeypatch.setattr(p, "is_loopback", lambda host: False)
+    server = p.ThreadingHTTPServer(("127.0.0.1", 0), p.make_handler(api, None, https_port=443))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        c = http.client.HTTPConnection("127.0.0.1", server.server_address[1])
+        c.request("POST", "/keys", body=b'{"keys":["enter"]}',
+                  headers={"Authorization": AUTH, "Host": "pi-test.local:80"})
+        r = c.getresponse()
+        assert r.status == 308 and r.getheader("Location") == "https://pi-test.local/keys"
+        assert api.kbd.reports == []  # nothing typed over plain HTTP
+    finally:
+        server.shutdown()
+
+
+def test_plain_http_still_serves_this_machine(api):
+    server = p.ThreadingHTTPServer(("127.0.0.1", 0), p.make_handler(api, None, https_port=443))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        req = urllib.request.Request(f"http://127.0.0.1:{server.server_address[1]}/status",
+                                     headers={"Authorization": AUTH})
+        with urllib.request.urlopen(req) as r:
+            assert json.load(r)["ok"] is True
+    finally:
+        server.shutdown()
+
+
 # ---- gadget descriptors ----------------------------------------------------
 
 

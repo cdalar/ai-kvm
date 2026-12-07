@@ -15,7 +15,10 @@ thread). Hands: the usb_ai_hid firmware on a XIAO ESP32-S3 plugged into the
 target, reached over HTTP. See docs/plans/ai-keyboard.md.
 
 Configuration (environment):
-  AI_HID_URL          device URL, default http://ai-hid.local
+  AI_HID_URL          device URL, default https://ai-hid.local
+  AI_HID_CA           CA certificate the device's HTTPS certificate is checked
+                      against, default ~/.config/ai-kvm/ca/ca.pem if it exists
+                      (scripts/make-cert.sh), else the system's CAs
   AI_HID_TOKEN        API token (required for keyboard/mouse tools)
   AI_HID_CAPTURE      "auto" (default), a device index, or a path like /dev/video0
   AI_HID_SHOT_WIDTH   width screenshots are scaled to, default 1280
@@ -35,6 +38,7 @@ import glob
 import logging
 import os
 import re
+import ssl
 import sys
 import threading
 import time
@@ -286,9 +290,20 @@ class Screen:
 
 # ---- device ---------------------------------------------------------------
 
+DEFAULT_URL = "https://ai-hid.local"
+DEFAULT_CA = os.path.expanduser("~/.config/ai-kvm/ca/ca.pem")
+
+
+def tls_verify() -> ssl.SSLContext | bool:
+    """What HTTPS certificates to accept: the local CA from make-cert.sh when
+    there is one (or AI_HID_CA), otherwise the system's CAs."""
+    ca = os.environ.get("AI_HID_CA") or (DEFAULT_CA if os.path.isfile(DEFAULT_CA) else "")
+    return ssl.create_default_context(cafile=ca) if ca else True
+
 
 class Device:
-    def __init__(self, url: str, token: str, transport: httpx.BaseTransport | None = None):
+    def __init__(self, url: str, token: str, transport: httpx.BaseTransport | None = None,
+                 verify: ssl.SSLContext | bool = True):
         self.url = url.rstrip("/")
         self.token = token
         self.client = httpx.Client(
@@ -296,6 +311,7 @@ class Device:
             headers={"Authorization": f"Bearer {token}"},
             timeout=10.0,
             transport=transport,
+            verify=verify,
         )
 
     def call(self, endpoint: str, body: dict | None = None, timeout: float = 10.0) -> dict:
@@ -546,8 +562,8 @@ def main(argv: list[str]) -> int:
         return 0
 
     logging.getLogger("httpx").setLevel(logging.WARNING)
-    device = Device(os.environ.get("AI_HID_URL", "http://ai-hid.local"),
-                    os.environ.get("AI_HID_TOKEN", ""))
+    device = Device(os.environ.get("AI_HID_URL", DEFAULT_URL),
+                    os.environ.get("AI_HID_TOKEN", ""), verify=tls_verify())
     exit_when_orphaned()
     build_server(screen, device).run()
     return 0

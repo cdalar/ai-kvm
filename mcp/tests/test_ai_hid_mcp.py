@@ -306,3 +306,23 @@ def test_exits_when_parent_dies(tmp_path):
         time.sleep(0.1)
     os.kill(child, 9)
     pytest.fail("server kept running after its parent died")
+
+
+def test_tls_verify_uses_the_local_ca_when_there_is_one(tmp_path, monkeypatch):
+    import ssl
+    import subprocess
+    import shutil
+    if not shutil.which("openssl"):
+        pytest.skip("openssl not found")
+    ca = tmp_path / "ca.pem"
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+                    "-keyout", str(tmp_path / "ca.key"), "-out", str(ca), "-subj", "/CN=test CA"],
+                   check=True, capture_output=True)
+    monkeypatch.delenv("AI_HID_CA", raising=False)
+    monkeypatch.setattr(m, "DEFAULT_CA", str(tmp_path / "missing.pem"))
+    assert m.tls_verify() is True
+    monkeypatch.setattr(m, "DEFAULT_CA", str(ca))
+    assert isinstance(m.tls_verify(), ssl.SSLContext)
+    monkeypatch.setattr(m, "DEFAULT_CA", str(tmp_path / "missing.pem"))
+    monkeypatch.setenv("AI_HID_CA", str(ca))
+    assert isinstance(m.tls_verify(), ssl.SSLContext)
