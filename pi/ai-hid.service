@@ -6,6 +6,7 @@ After=ai-hid-gadget.service network.target
 [Service]
 ExecStart=/usr/bin/python3 /usr/local/lib/ai-hid/ai_hid_pi.py
 Restart=always
+StateDirectory=ai-hid
 RestartSec=2
 
 [Install]

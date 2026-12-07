@@ -4,7 +4,7 @@ A Raspberry Pi 4 can replace both the XIAO ESP32-S3 and the controller's
 capture card:
 
 - **Hands:** the Pi's USB-C port acts as a USB keyboard plus absolute mouse
-  for the target. `ai_hid_pi.py` serves the same HTTP API as the XIAO
+  for the target, with a small relative mouse used only for the mouse jiggle. `ai_hid_pi.py` serves the same HTTP API as the XIAO
   firmware, so nothing else needs to change.
 - **Eyes:** the HDMI capture card plugs into the Pi.
 - **Brain:** the MCP server runs on the Pi too. Claude Code on any machine

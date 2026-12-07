@@ -77,6 +77,16 @@ static const char WEB_PAGE[] PROGMEM = R"PAGE(<!DOCTYPE html>
   </section>
 
   <section>
+    <h2>Mouse jiggle</h2>
+    <div class="row">
+      <label><input id="jiggleOn" type="checkbox"> Keep the target awake</label>
+      <label class="muted">every <input id="jiggleEvery" type="number" min="10" max="3600" value="60"> s without other input</label>
+      <span id="jiggleState" class="muted"></span>
+    </div>
+    <p class="muted">Moves the pointer one step and straight back, only when nothing else was sent for that long.</p>
+  </section>
+
+  <section>
     <h2>Type text</h2>
     <textarea id="text" spellcheck="false" placeholder="Paste text here. It is typed on the target with a US keyboard layout."></textarea>
     <div id="textWarn" class="warn" hidden></div>
@@ -221,6 +231,7 @@ async function refresh() {
     const parts = ["connected", "v" + s.version, s.usb_mounted ? "USB connected" : "USB not connected"];
     if (typeof s.rssi === "number" && s.rssi !== 0) parts.push("Wi-Fi " + s.rssi + " dBm");
     setState(s.usb_mounted ? "ok" : "bad", parts.join(" · "));
+    if (s.jiggle) showJiggle(s.jiggle);
     showToken(false);
   } catch (e) {
     setState("bad", e.message);
@@ -244,6 +255,29 @@ $("forget").onclick = () => {
 $("release").onclick = () => {
   stopRequested = true;
   api("/release", {}).then(() => log("released all keys and buttons"), (e) => log("release: " + e.message, true));
+};
+
+// ---- jiggle ---------------------------------------------------------------------
+
+let jiggleEditing = false;  // don't overwrite the interval while it's being typed
+function showJiggle(j) {
+  $("jiggleOn").checked = j.enabled;
+  if (!jiggleEditing) $("jiggleEvery").value = j.interval_s;
+  $("jiggleState").textContent = j.enabled ? "on" : "off";
+}
+function saveJiggle(body) {
+  enqueue(() => api("/jiggle", body)).then((j) => {
+    showJiggle(j);
+    log("jiggle " + (j.enabled ? "on, every " + j.interval_s + " s" : "off"));
+  }, (e) => { log("jiggle: " + e.message, true); refresh(); });
+}
+$("jiggleOn").onchange = () => saveJiggle({ enabled: $("jiggleOn").checked });
+$("jiggleEvery").onfocus = () => { jiggleEditing = true; };
+$("jiggleEvery").onchange = () => {
+  jiggleEditing = false;
+  const v = parseInt($("jiggleEvery").value, 10);
+  if (v >= 10 && v <= 3600) saveJiggle({ interval_s: v });
+  else { log("jiggle interval must be 10..3600 s", true); refresh(); }
 };
 
 // ---- text -----------------------------------------------------------------------

@@ -13,6 +13,8 @@ Configuration (environment):
   AI_HID_BIND        address:port to listen on, default 0.0.0.0:80
   AI_HID_KBD_DEV     keyboard gadget node, default /dev/hidg0
   AI_HID_MOUSE_DEV   mouse gadget node, default /dev/hidg1
+  AI_HID_REL_DEV     relative mouse node (jiggle), default /dev/hidg2
+  AI_HID_STATE       jiggle settings file, default /var/lib/ai-hid/jiggle.json
 """
 
 from __future__ import annotations
@@ -410,6 +412,85 @@ ACTIONS: dict[str, Callable[[dict], Plan]] = {
 }
 
 
+# ---- mouse jiggle --------------------------------------------------------------
+
+JIGGLE_DEFAULT_S = 60
+JIGGLE_MIN_S, JIGGLE_MAX_S = 10, 3600
+
+
+class Jiggler:
+    """Keeps the target awake: when nothing was sent for interval_s seconds, the
+    relative mouse moves the pointer one step and straight back. On by default;
+    the setting is saved to a file so it survives restarts."""
+
+    def __init__(self, rel: Any, state_path: str | None = None,
+                 mounted: Callable[[], bool] = lambda: True,
+                 clock: Callable[[], float] = time.monotonic):
+        self.rel, self.state_path, self.mounted, self.clock = rel, state_path, mounted, clock
+        self.enabled, self.interval_s = True, JIGGLE_DEFAULT_S
+        self.last = clock()
+        self._load()
+
+    def _load(self) -> None:
+        if not self.state_path:
+            return
+        try:
+            with open(self.state_path) as fh:
+                st = json.load(fh)
+            if isinstance(st.get("enabled"), bool):
+                self.enabled = st["enabled"]
+            iv = st.get("interval_s")
+            if isinstance(iv, int) and not isinstance(iv, bool) and JIGGLE_MIN_S <= iv <= JIGGLE_MAX_S:
+                self.interval_s = iv
+        except (OSError, ValueError, AttributeError):
+            pass
+
+    def _save(self) -> None:
+        if not self.state_path:
+            return
+        try:
+            os.makedirs(os.path.dirname(self.state_path) or ".", exist_ok=True)
+            tmp = self.state_path + ".tmp"
+            with open(tmp, "w") as fh:
+                json.dump(self.state(), fh)
+            os.replace(tmp, self.state_path)
+        except OSError as e:
+            print(f"cannot save jiggle settings: {e}", file=sys.stderr)
+
+    def state(self) -> dict:
+        return {"enabled": self.enabled, "interval_s": self.interval_s}
+
+    def update(self, a: dict) -> None:
+        en, iv = a.get("enabled"), a.get("interval_s")
+        if en is not None and not isinstance(en, bool):
+            raise ApiError(400, '"enabled" must be true or false')
+        if iv is not None and (isinstance(iv, bool) or not isinstance(iv, int)
+                               or not JIGGLE_MIN_S <= iv <= JIGGLE_MAX_S):
+            raise ApiError(400, f'"interval_s" must be {JIGGLE_MIN_S}..{JIGGLE_MAX_S}')
+        if en is not None:
+            self.enabled = en
+        if iv is not None:
+            self.interval_s = iv
+        self._save()
+        self.touch()  # count from now
+
+    def touch(self) -> None:
+        self.last = self.clock()
+
+    def tick(self) -> bool:
+        """Jiggles if it is due. Returns True when it moved the pointer."""
+        if not self.enabled or self.clock() - self.last < self.interval_s or not self.mounted():
+            return False
+        self.touch()
+        try:
+            self.rel.write(struct.pack("<Bbbb", 0, 1, 1, 0))
+            time.sleep(0.02)
+            self.rel.write(struct.pack("<Bbbb", 0, -1, -1, 0))
+        except ApiError:
+            return False  # target asleep or the gadget has no relative mouse
+        return True
+
+
 # ---- status -------------------------------------------------------------------
 
 def usb_mounted() -> bool:
@@ -446,31 +527,51 @@ def wifi_rssi() -> int | None:
 # ---- HTTP -----------------------------------------------------------------------
 
 class Api:
-    def __init__(self, hid: Hid, token: str):
+    def __init__(self, hid: Hid, token: str, jiggler: Jiggler | None = None):
         self.hid = hid
+        self.jiggler = jiggler or Jiggler(None, mounted=lambda: False)
         self.expected = f"Bearer {token}".encode()
         self.lock = threading.Lock()  # one action at a time, like the firmware
         self.started = time.monotonic()
+
+    def jiggle_forever(self) -> None:
+        while True:
+            time.sleep(1)
+            with self.lock:  # never in the middle of an action
+                self.jiggler.tick()
 
     def authorized(self, header: str | None) -> bool:
         return hmac.compare_digest((header or "").encode(), self.expected)
 
     def handle(self, method: str, path: str, auth: str | None, body: bytes) -> tuple[int, dict]:
-        if path not in ACTIONS and path not in ("/status", "/release"):
+        if path not in ACTIONS and path not in ("/status", "/release", "/jiggle"):
             return 404, {"ok": False, "error": "no such endpoint"}
         if not self.authorized(auth):
             return 401, {"ok": False, "error": "missing or wrong bearer token"}
         want = "GET" if path == "/status" else "POST"
-        if method != want:
+        if method != want and not (path == "/jiggle" and method == "GET"):
             return 405, {"ok": False, "error": f"use {want}"}
         try:
+            if path == "/jiggle":
+                if method == "POST":
+                    try:
+                        a = json.loads(body or b"{}")
+                    except ValueError as e:
+                        raise ApiError(400, f"bad JSON: {e}") from e
+                    if not isinstance(a, dict):
+                        raise ApiError(400, "body must be a JSON object")
+                    with self.lock:
+                        self.jiggler.update(a)
+                return 200, {"ok": True, **self.jiggler.state()}
             if path == "/status":
                 return 200, {"ok": True, "version": VERSION, "usb_mounted": usb_mounted(),
                              "ip": local_ip(), "rssi": wifi_rssi(),
-                             "uptime_ms": int((time.monotonic() - self.started) * 1000)}
+                             "uptime_ms": int((time.monotonic() - self.started) * 1000),
+                             "jiggle": self.jiggler.state()}
             if path == "/release":
                 with self.lock:
                     self.hid.release_all()
+                    self.jiggler.touch()
                 return 200, {"ok": True}
             if len(body) > MAX_BODY:
                 raise ApiError(413, "request body too large")
@@ -484,7 +585,9 @@ class Api:
             with self.lock:
                 t0 = time.monotonic()
                 try:
+                    self.jiggler.touch()
                     plan(self.hid)
+                    self.jiggler.touch()
                 except ApiError:
                     try:
                         self.hid.release_all()  # don't leave a key or button stuck
@@ -568,7 +671,11 @@ def main() -> int:
     host, _, port = os.environ.get("AI_HID_BIND", "0.0.0.0:80").rpartition(":")
     hid = Hid(HidWriter(os.environ.get("AI_HID_KBD_DEV", "/dev/hidg0")),
               HidWriter(os.environ.get("AI_HID_MOUSE_DEV", "/dev/hidg1")))
-    server = ThreadingHTTPServer((host or "0.0.0.0", int(port)), make_handler(Api(hid, token), find_page()))
+    jiggler = Jiggler(HidWriter(os.environ.get("AI_HID_REL_DEV", "/dev/hidg2")),
+                      os.environ.get("AI_HID_STATE", "/var/lib/ai-hid/jiggle.json"), usb_mounted)
+    api = Api(hid, token, jiggler)
+    threading.Thread(target=api.jiggle_forever, daemon=True).start()
+    server = ThreadingHTTPServer((host or "0.0.0.0", int(port)), make_handler(api, find_page()))
     print(f"ai-hid-pi {VERSION} listening on {host or '0.0.0.0'}:{port}", file=sys.stderr)
     server.serve_forever()
     return 0

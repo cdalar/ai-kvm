@@ -195,6 +195,92 @@ def test_hid_writer_times_out_when_nobody_reads(tmp_path, monkeypatch):
     assert e.value.status == 503
 
 
+# ---- mouse jiggle ----------------------------------------------------------
+
+
+class Clock:
+    def __init__(self):
+        self.t = 1000.0
+
+    def __call__(self):
+        return self.t
+
+
+def jig(tmp_path=None, mounted=True):
+    clock, rel = Clock(), FakeDev()
+    path = str(tmp_path / "jiggle.json") if tmp_path else None
+    return p.Jiggler(rel, path, mounted=lambda: mounted, clock=clock), clock, rel
+
+
+def test_jiggle_is_on_by_default_and_waits_for_the_interval():
+    j, clock, rel = jig()
+    assert j.state() == {"enabled": True, "interval_s": 60}
+    clock.t += 59
+    assert not j.tick() and rel.reports == []
+    clock.t += 1
+    assert j.tick()
+    assert rel.reports == [struct.pack("<Bbbb", 0, 1, 1, 0), struct.pack("<Bbbb", 0, -1, -1, 0)]
+    assert not j.tick()  # the next one is a full interval away
+
+
+def test_activity_postpones_the_jiggle():
+    j, clock, rel = jig()
+    clock.t += 50
+    j.touch()
+    clock.t += 50
+    assert not j.tick()
+
+
+def test_no_jiggle_when_disabled_or_unplugged():
+    j, clock, rel = jig()
+    j.update({"enabled": False})
+    clock.t += 3600
+    assert not j.tick()
+    j2, clock2, rel2 = jig(mounted=False)
+    clock2.t += 3600
+    assert not j2.tick() and rel2.reports == []
+
+
+def test_jiggle_settings_are_saved(tmp_path):
+    j, _, _ = jig(tmp_path)
+    j.update({"enabled": False, "interval_s": 30})
+    j2, _, _ = jig(tmp_path)
+    assert j2.state() == {"enabled": False, "interval_s": 30}
+
+
+@pytest.mark.parametrize("body", [{"enabled": "no"}, {"interval_s": 5}, {"interval_s": 4000},
+                                  {"interval_s": 30.5}, {"interval_s": True}])
+def test_jiggle_rejects_bad_settings(body):
+    j, _, _ = jig()
+    with pytest.raises(p.ApiError):
+        j.update(body)
+    assert j.state() == {"enabled": True, "interval_s": 60}
+
+
+def test_jiggle_endpoint(api):
+    status, res = api.handle("GET", "/jiggle", AUTH, b"")
+    assert status == 200 and res["enabled"] is True
+    status, res = post(api, "/jiggle", {"enabled": False})
+    assert status == 200 and res["enabled"] is False
+    status, res = api.handle("GET", "/status", AUTH, b"")
+    assert res["jiggle"] == {"enabled": False, "interval_s": 60}
+    assert post(api, "/jiggle", {"interval_s": 1})[0] == 400
+    assert api.handle("GET", "/jiggle", None, b"")[0] == 401
+
+
+def test_actions_count_as_activity(api):
+    clock = Clock()
+    api.jiggler = p.Jiggler(FakeDev(), mounted=lambda: True, clock=clock)
+    clock.t += 59
+    post(api, "/keys", {"keys": ["enter"]})
+    clock.t += 30
+    assert not api.jiggler.tick()
+
+
+def test_relative_mouse_descriptor_matches_4_byte_reports():
+    assert input_report_bits(descriptor("REL_DESC")) == 32
+
+
 # ---- over real HTTP, as the MCP server calls it ----------------------------
 
 

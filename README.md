@@ -58,6 +58,9 @@ types on the target:
   first, since only US-layout characters can be typed.
 - **Live keys:** click the capture box and every key you press goes to the
   target, with Ctrl, Option, Shift and Cmd.
+- **Mouse jiggle:** keeps the target awake. On by default: when nothing was
+  sent for 60 s, the pointer moves one step and straight back. Turn it off or
+  change the interval here; the setting survives reboots.
 - **Shortcuts:** buttons for macOS and Windows shortcuts the browser would
   otherwise keep (Cmd+Tab, Cmd+Q, Ctrl+Alt+Del), and a box for any combination.
 
@@ -90,6 +93,8 @@ scripts/ai-hid.sh release
 | `POST /mouse/scroll` | `{"dy":3,"dx":0}` | notches; `dy` > 0 scrolls down |
 | `POST /sequence` | `{"steps":[{"keys":[...]},{"sleep_ms":800},{"text":"..."}]}` | runs steps in order; `"hold":["cmd"]` on a step keeps keys down around it |
 | `POST /release` | none | releases every key and button |
+| `GET /jiggle` | none | `{"enabled":true,"interval_s":60}` |
+| `POST /jiggle` | `{"enabled":false}` and/or `{"interval_s":30}` | mouse jiggle on/off and interval (10-3600 s); kept across reboots |
 
 Key names: `ctrl`, `shift`, `alt`/`option`, `cmd`/`win`/`gui` (with `r` prefix
 for the right-hand ones), `enter`, `tab`, `esc`, `backspace`, `delete`,
