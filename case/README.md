@@ -36,7 +36,7 @@ floor vent even when the case lies flat on a table. All the vents print without 
 1. Drop the board in with the USB-C end into the notch in the front wall.
    The board rests on a ledge around its edge.
 2. If you use the external antenna, click its plug onto the U.FL socket
-   (on top, at the far end on the R side) before the board goes in. Turn the
+   (on top, right at the far edge, on the R side) before the board goes in. Turn the
    plug so the cable points at the slot in the long wall right beside it, or
    backwards at the wide slot in the back wall. Stick the flat antenna on the
    outside of the case, away from metal.
