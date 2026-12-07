@@ -35,6 +35,7 @@ grep -qx libcomposite /etc/modules || echo libcomposite >> /etc/modules
 # 2. Programs and services
 install -d /usr/local/lib/ai-hid
 install -m 0755 "$here/ai_hid_pi.py" /usr/local/lib/ai-hid/ai_hid_pi.py
+install -m 0644 "$here/../web/index.html" /usr/local/lib/ai-hid/index.html
 install -m 0755 "$here/ai-hid-gadget.sh" /usr/local/sbin/ai-hid-gadget
 install -m 0644 "$here/ai-hid-gadget.service" "$here/ai-hid.service" /etc/systemd/system/
 
