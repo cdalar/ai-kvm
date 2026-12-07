@@ -58,6 +58,8 @@ cat > "$work/ext.cnf" <<EXT
 basicConstraints=critical,CA:FALSE
 keyUsage=critical,digitalSignature
 extendedKeyUsage=serverAuth
+subjectKeyIdentifier=hash
+authorityKeyIdentifier=keyid:always
 subjectAltName=$san
 EXT
 # 825 days: the longest validity macOS and iOS accept for a server certificate
