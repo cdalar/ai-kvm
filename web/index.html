@@ -83,6 +83,13 @@
   </section>
 
   <section>
+    <h2>Target keyboard layout</h2>
+    <label><input id="deadKeys" type="checkbox"> The target uses US International (dead keys)</label>
+    <p class="muted">On that layout <code>" ' ` ~ ^</code> wait for the next key to make an accent, and a quote before Enter
+      disappears. With this on, each of them is followed by a space, which makes the layout print it as is.</p>
+  </section>
+
+  <section>
     <h2>Type text</h2>
     <textarea id="text" spellcheck="false" placeholder="Paste text here. It is typed on the target with a US keyboard layout."></textarea>
     <div id="textWarn" class="warn" hidden></div>
@@ -165,6 +172,7 @@
 const $ = (id) => document.getElementById(id);
 const CHUNK = 500;          // chars per /type request, so Stop reacts within a few seconds
 const TOKEN_KEY = "kbd-token";
+const DEAD_KEY = "kbd-deadkeys";
 let token = localStorage.getItem(TOKEN_KEY) || "";
 let busy = false;           // a long typing job is running
 let stopRequested = false;
@@ -276,6 +284,17 @@ $("jiggleEvery").onchange = () => {
   else { log("jiggle interval must be 10..3600 s", true); refresh(); }
 };
 
+// ---- target layout ----------------------------------------------------------------
+
+// US International turns these into dead keys; dead key + space prints the character.
+const forLayout = (text) => $("deadKeys").checked
+  ? text.replace(/["'`~^]/g, (c) => c + " ") : text;
+$("deadKeys").checked = localStorage.getItem(DEAD_KEY) === "1";
+$("deadKeys").onchange = () => {
+  localStorage.setItem(DEAD_KEY, $("deadKeys").checked ? "1" : "0");
+  log("dead-key layout " + ($("deadKeys").checked ? "on" : "off"));
+};
+
 // ---- text -----------------------------------------------------------------------
 
 // Characters that look like ASCII but are not, as pasted from documents and chat.
@@ -319,6 +338,7 @@ $("clean").onclick = () => {
 
 async function typeText(text) {
   if (!checkText()) { log("the text has characters a US keyboard can't type", true); return; }
+  text = forLayout(text);
   const delay = Math.max(0, Math.min(200, parseInt($("delay").value, 10) || 0));
   const chunks = [];
   for (let i = 0; i < text.length; i += CHUNK) chunks.push(text.slice(i, i + CHUNK));
@@ -392,7 +412,7 @@ function baseKey(e) {
 let pendingText = "";
 function flushText() {
   if (!pendingText) return;
-  const text = pendingText;
+  const text = forLayout(pendingText);
   pendingText = "";
   enqueue(() => api("/type", { text, delay_ms: 0 })).catch((e) => log("type: " + e.message, true));
 }
