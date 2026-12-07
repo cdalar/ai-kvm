@@ -35,7 +35,8 @@ COMP_H = 3.6          # tallest part on top (USB / shield can), plus margin
 BOTTOM_CLEAR = 1.0    # room under the PCB for pads / the B2B connector
 
 # BOOT and RESET buttons: centers measured from the USB edge (X) and from the
-# nearest long edge (Y). B is on the left with the USB end facing away from you.
+# nearest long edge (Y). Seen from above with the USB end facing away from you,
+# R is on the left and B on the right (as on the silkscreen); +Y is to the right.
 BTN_X = 2.6
 BTN_Y = 2.4
 BTN_H = 0.5           # button top above the PCB (1.0 left the plungers short)
@@ -138,8 +139,8 @@ Y_MID = (IY0 + IY1) / 2
 
 ANT_Y = (IY0 + 2.0, IY1 - 2.0)
 BUTTONS = {  # label -> (x, y) of the button center
-    "B": (BTN_X, PCB_Y0 + BTN_Y),
-    "R": (BTN_X, PCB_Y1 - BTN_Y),
+    "R": (BTN_X, PCB_Y0 + BTN_Y),
+    "B": (BTN_X, PCB_Y1 - BTN_Y),
 }
 
 # Latch hook, as a profile of (distance out from the arm face, Z). It has a
