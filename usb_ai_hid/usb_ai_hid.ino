@@ -7,8 +7,10 @@
 // Milestone 1: Wi-Fi credentials and the API token come from a gitignored
 // secrets.h (create it with scripts/make-secrets.sh).
 //
-// HTTP API (port 80, JSON bodies, every request needs
-// "Authorization: Bearer <token>"):
+// HTTP API over HTTPS (port 443; port 80 only redirects to it), JSON bodies,
+// every request needs "Authorization: Bearer <token>". The certificate comes
+// from a gitignored tls_cert.h (scripts/make-cert.sh); if it is empty the API
+// is served over plain HTTP on port 80 instead.
 //   GET  /status
 //   POST /type          {"text": "...", "delay_ms": 10}
 //   POST /keys          {"keys": ["ctrl","alt","t"]}
@@ -37,8 +39,14 @@
 #error "usb_ai_hid/secrets.h is missing: run scripts/make-secrets.sh"
 #endif
 
+#if __has_include("tls_cert.h")
+#include "tls_cert.h"
+#else
+#error "usb_ai_hid/tls_cert.h is missing: run scripts/make-cert.sh"
+#endif
+
 #include <WiFi.h>
-#include <WebServer.h>
+#include "http_server.h"
 #include <ESPmDNS.h>
 #include <ArduinoJson.h>
 #include "USB.h"
@@ -50,7 +58,7 @@
 #include <Preferences.h>
 
 static const char *FW_VERSION = "0.1.0";
-static const char *HOSTNAME   = "ai-hid";  // reachable as ai-hid.local
+static const char *HOSTNAME   = "ai-kvm";  // reachable as ai-kvm.local
 
 // ---- Limits -----------------------------------------------------------------
 static const size_t   MAX_BODY      = 16384;  // bytes per request
@@ -126,7 +134,9 @@ static Preferences prefs;
 static bool jiggleOn = true;
 static uint32_t jiggleIntervalS = JIGGLE_DEFAULT_S;
 static uint32_t lastActivityMs = 0;  // last action or jiggle
-WebServer server(80);
+static Request server;              // the request being handled
+static SemaphoreHandle_t busy;      // one request or jiggle at a time
+static bool httpsOn = false;        // serving the API over HTTPS
 
 static int16_t lastX = 0, lastY = 0;  // last absolute pointer position (0..32767)
 
@@ -460,6 +470,7 @@ static void handleStatus() {
   doc["ip"] = WiFi.localIP().toString();
   doc["rssi"] = WiFi.RSSI();
   doc["uptime_ms"] = millis();
+  doc["https"] = httpsOn;
   doc["jiggle"]["enabled"] = jiggleOn;
   doc["jiggle"]["interval_s"] = jiggleIntervalS;
   sendJson(200, doc);
@@ -498,10 +509,136 @@ static void handleJiggle() {
 static void jiggleTick() {
   if (!jiggleOn || !(bool)USB) return;
   if (millis() - lastActivityMs < jiggleIntervalS * 1000UL) return;
+  if (xSemaphoreTake(busy, 0) != pdTRUE) return;  // a request is running
   Nudge.move(1, 1);
   delay(20);
   Nudge.move(-1, -1);
   lastActivityMs = millis();
+  xSemaphoreGive(busy);
+}
+
+// ---- HTTP(S) server --------------------------------------------------------------
+
+static void sendPage() {
+  // The page holds no secrets: it asks for the token and sends it with each call.
+  server.sendHeader("Cache-Control", "no-cache");
+  server.send_P(200, "text/html; charset=utf-8", WEB_PAGE);
+}
+
+// Every route goes through here: read the body, then run the handler whose
+// address is the route's user_ctx.
+static esp_err_t dispatch(httpd_req_t *r) {
+  xSemaphoreTake(busy, portMAX_DELAY);
+  server.r = r;
+  server.body = "";
+  esp_err_t res = ESP_OK;
+  if (r->content_len > MAX_BODY) {
+    sendError(413, "request body too large");
+  } else {
+    server.body.reserve(r->content_len);
+    char buf[512];
+    size_t left = r->content_len;
+    while (left > 0) {
+      int n = httpd_req_recv(r, buf, left < sizeof(buf) ? left : sizeof(buf));
+      if (n == HTTPD_SOCK_ERR_TIMEOUT) continue;
+      if (n <= 0) { res = ESP_FAIL; break; }
+      server.body.concat(buf, n);
+      left -= n;
+    }
+    if (res == ESP_OK) ((void (*)())r->user_ctx)();
+  }
+  server.r = nullptr;
+  xSemaphoreGive(busy);
+  return res;
+}
+
+static esp_err_t notFound(httpd_req_t *r, httpd_err_code_t) {
+  xSemaphoreTake(busy, portMAX_DELAY);
+  server.r = r;
+  sendError(404, "no such endpoint");
+  server.r = nullptr;
+  xSemaphoreGive(busy);
+  return ESP_OK;
+}
+
+// Port 80 when HTTPS is on: send everything to the same path over HTTPS.
+static esp_err_t redirectToHttps(httpd_req_t *r) {
+  char host[96] = {0};
+  if (httpd_req_get_hdr_value_str(r, "Host", host, sizeof(host)) != ESP_OK || !host[0]) {
+    strlcpy(host, WiFi.localIP().toString().c_str(), sizeof(host));
+  }
+  if (char *colon = strchr(host, ':')) *colon = '\0';
+  String loc = String("https://") + host + r->uri;
+  httpd_resp_set_status(r, "308 Permanent Redirect");
+  httpd_resp_set_hdr(r, "Location", loc.c_str());
+  httpd_resp_send(r, nullptr, 0);
+  return ESP_OK;
+}
+
+static void route(httpd_handle_t h, const char *uri, httpd_method_t method, void (*fn)()) {
+  httpd_uri_t u = {};
+  u.uri = uri;
+  u.method = method;
+  u.handler = dispatch;
+  u.user_ctx = (void *)fn;
+  httpd_register_uri_handler(h, &u);
+}
+
+static void addRoutes(httpd_handle_t h) {
+  route(h, "/", HTTP_GET, sendPage);
+  route(h, "/status", HTTP_GET, handleStatus);
+  route(h, "/release", HTTP_POST, handleRelease);
+  route(h, "/jiggle", HTTP_GET, handleJiggle);
+  route(h, "/jiggle", HTTP_POST, handleJiggle);
+  route(h, "/type", HTTP_POST, [] { handleAction(actType); });
+  route(h, "/keys", HTTP_POST, [] { handleAction(actKeys); });
+  route(h, "/mouse/move", HTTP_POST, [] { handleAction(actMove); });
+  route(h, "/mouse/click", HTTP_POST, [] { handleAction(actClick); });
+  route(h, "/mouse/drag", HTTP_POST, [] { handleAction(actDrag); });
+  route(h, "/mouse/scroll", HTTP_POST, [] { handleAction(actScroll); });
+  route(h, "/sequence", HTTP_POST, [] { handleAction(actSequence); });
+  httpd_register_err_handler(h, HTTPD_404_NOT_FOUND, notFound);
+}
+
+static const size_t ROUTES = 12;
+
+
+static void startServers() {
+  httpd_handle_t api = nullptr;
+  if (AI_HID_TLS_CERT[0] && AI_HID_TLS_KEY[0]) {
+    httpd_ssl_config_t c = HTTPD_SSL_CONFIG_DEFAULT();
+    c.servercert = (const uint8_t *)AI_HID_TLS_CERT;
+    c.servercert_len = sizeof(AI_HID_TLS_CERT);
+    c.prvtkey_pem = (const uint8_t *)AI_HID_TLS_KEY;
+    c.prvtkey_len = sizeof(AI_HID_TLS_KEY);
+    c.httpd.max_uri_handlers = ROUTES + 2;
+    c.httpd.stack_size = 12288;
+    c.httpd.max_open_sockets = 3;  // each TLS session needs ~40 KB of RAM
+    c.httpd.lru_purge_enable = true;
+    if (httpd_ssl_start(&api, &c) == ESP_OK) {
+      httpsOn = true;
+      addRoutes(api);
+      httpd_handle_t plain = nullptr;
+      httpd_config_t p = HTTPD_DEFAULT_CONFIG();  // port 80, its own control port
+      p.uri_match_fn = httpd_uri_match_wildcard;
+      p.max_open_sockets = 2;
+      if (httpd_start(&plain, &p) == ESP_OK) {
+        for (httpd_method_t m : {HTTP_GET, HTTP_POST}) {
+          httpd_uri_t u = {};
+          u.uri = "/*";
+          u.method = m;
+          u.handler = redirectToHttps;
+          httpd_register_uri_handler(plain, &u);
+        }
+      }
+      return;
+    }
+  }
+  // no certificate (or it failed to load): the API over plain HTTP
+  httpd_config_t p = HTTPD_DEFAULT_CONFIG();
+  p.max_uri_handlers = ROUTES + 2;
+  p.stack_size = 8192;
+  if (httpd_start(&api, &p) == ESP_OK) addRoutes(api);
 }
 
 static void handleRelease() {
@@ -544,26 +681,8 @@ void setup() {
   WiFi.setAutoReconnect(true);
   WiFi.begin(AI_HID_WIFI_SSID, AI_HID_WIFI_PASSWORD);
 
-  const char *headers[] = {"Authorization"};
-  server.collectHeaders(headers, 1);
-  server.on("/", HTTP_GET, [] {
-    // The page holds no secrets: it asks for the token and sends it with each call.
-    server.sendHeader("Cache-Control", "no-cache");
-    server.send_P(200, "text/html; charset=utf-8", WEB_PAGE);
-  });
-  server.on("/status", HTTP_GET, handleStatus);
-  server.on("/release", HTTP_POST, handleRelease);
-  server.on("/jiggle", HTTP_GET, handleJiggle);
-  server.on("/jiggle", HTTP_POST, handleJiggle);
-  server.on("/type", HTTP_POST, [] { handleAction(actType); });
-  server.on("/keys", HTTP_POST, [] { handleAction(actKeys); });
-  server.on("/mouse/move", HTTP_POST, [] { handleAction(actMove); });
-  server.on("/mouse/click", HTTP_POST, [] { handleAction(actClick); });
-  server.on("/mouse/drag", HTTP_POST, [] { handleAction(actDrag); });
-  server.on("/mouse/scroll", HTTP_POST, [] { handleAction(actScroll); });
-  server.on("/sequence", HTTP_POST, [] { handleAction(actSequence); });
-  server.onNotFound([] { sendError(404, "no such endpoint"); });
-  server.begin();
+  busy = xSemaphoreCreateMutex();
+  startServers();
 }
 
 void loop() {
@@ -573,10 +692,14 @@ void loop() {
     digitalWrite(LED_BUILTIN, up ? HIGH : LOW);
     if (up) {
       MDNS.end();
-      if (MDNS.begin(HOSTNAME)) MDNS.addService("http", "tcp", 80);
+      if (MDNS.begin(HOSTNAME)) {
+        // `dns-sd -B _https._tcp` (macOS) or `avahi-browse -r _https._tcp`
+        // (Linux) lists the board with its address on any network.
+        MDNS.addService("http", "tcp", 80);
+        if (httpsOn) MDNS.addService("https", "tcp", 443);
+      }
     }
   }
-  server.handleClient();
   jiggleTick();
   delay(2);
 }

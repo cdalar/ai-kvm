@@ -3,7 +3,8 @@
 #
 # Calls the AI HID firmware's HTTP API, for testing by hand before the MCP
 # server exists. The token comes from AI_HID_TOKEN, or else from
-# usb_ai_hid/secrets.h; the address from AI_HID_URL (default http://ai-hid.local).
+# usb_ai_hid/secrets.h; the address from AI_HID_URL (default https://ai-kvm.local),
+# checked against AI_HID_CA (default ~/.config/ai-kvm/ca/ca.pem, from make-cert.sh).
 #
 #   scripts/ai-hid.sh status
 #   scripts/ai-hid.sh keys     '{"keys":["ctrl","alt","t"]}'
@@ -14,7 +15,8 @@
 set -euo pipefail
 EP="${1:?usage: ai-hid.sh <endpoint> [json]}"
 BODY="${2:-}"
-URL="${AI_HID_URL:-http://ai-hid.local}"
+URL="${AI_HID_URL:-https://ai-kvm.local}"
+CA="${AI_HID_CA:-$HOME/.config/ai-kvm/ca/ca.pem}"
 SECRETS="$(dirname "$0")/../usb_ai_hid/secrets.h"
 TOKEN="${AI_HID_TOKEN:-}"
 if [ -z "$TOKEN" ] && [ -f "$SECRETS" ]; then
@@ -23,6 +25,7 @@ fi
 [ -n "$TOKEN" ] || { echo "error: set AI_HID_TOKEN or create $SECRETS" >&2; exit 1; }
 
 ARGS=(-sS --max-time 120 -H "Authorization: Bearer $TOKEN")
+[ -f "$CA" ] && ARGS+=(--cacert "$CA")
 if [ "$EP" = "status" ]; then
   curl "${ARGS[@]}" "$URL/status"
 else

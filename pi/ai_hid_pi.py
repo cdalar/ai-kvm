@@ -10,7 +10,12 @@ Standard library only. Runs as root (it writes /dev/hidg*).
 
 Configuration (environment):
   AI_HID_TOKEN_FILE  file holding the API token, default /etc/ai-hid/token
-  AI_HID_BIND        address:port to listen on, default 0.0.0.0:80
+  AI_HID_BIND        address:port for HTTP, default 0.0.0.0:80
+  AI_HID_TLS_BIND    address:port for HTTPS, default 0.0.0.0:443
+  AI_HID_TLS_DIR     cert.pem and key.pem for HTTPS, default /etc/ai-hid/tls.
+                     With them, HTTP serves the API only to this machine (the
+                     MCP server) and redirects everyone else to HTTPS. Without
+                     them, HTTP serves everyone, as before.
   AI_HID_KBD_DEV     keyboard gadget node, default /dev/hidg0
   AI_HID_MOUSE_DEV   mouse gadget node, default /dev/hidg1
   AI_HID_REL_DEV     relative mouse node (jiggle), default /dev/hidg2
@@ -25,6 +30,7 @@ import hmac
 import json
 import os
 import socket
+import ssl
 import struct
 import sys
 import threading
@@ -609,10 +615,33 @@ def find_page() -> Path | None:
     return None
 
 
-def make_handler(api: Api, page: Path | None = None) -> type[BaseHTTPRequestHandler]:
+def is_loopback(host: str) -> bool:
+    return host in ("127.0.0.1", "::1") or host.startswith("127.") or host == "::ffff:127.0.0.1"
+
+
+def make_handler(api: Api, page: Path | None = None,
+                 https_port: int | None = None) -> type[BaseHTTPRequestHandler]:
+    """https_port set: this is the plain-HTTP side of an HTTPS setup, so only
+    loopback clients get the API; the rest are redirected to HTTPS."""
+
     class Handler(BaseHTTPRequestHandler):
         server_version = "httpd"
         sys_version = ""
+
+        def _redirected(self) -> bool:
+            if https_port is None or is_loopback(self.client_address[0]):
+                return False
+            host = (self.headers.get("Host") or local_ip()).strip()
+            if host.startswith("["):
+                host = host[:host.index("]") + 1]
+            else:
+                host = host.rsplit(":", 1)[0] if host.count(":") == 1 else host
+            port = "" if https_port == 443 else f":{https_port}"
+            self.send_response(308)
+            self.send_header("Location", f"https://{host}{port}{self.path}")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return True
 
         def _page(self) -> None:
             # The page holds no secrets: it asks for the token and sends it with each call.
@@ -645,18 +674,57 @@ def make_handler(api: Api, page: Path | None = None) -> type[BaseHTTPRequestHand
             self.wfile.write(out)
 
         def do_GET(self) -> None:  # noqa: N802
+            if self._redirected():
+                return
             if self.path.split("?")[0] in ("/", "/index.html"):
                 self._page()
             else:
                 self._serve("GET")
 
         def do_POST(self) -> None:  # noqa: N802
-            self._serve("POST")
+            if not self._redirected():
+                self._serve("POST")
 
         def log_message(self, fmt: str, *args: Any) -> None:
             sys.stderr.write(f"{self.address_string()} {fmt % args}\n")
 
     return Handler
+
+
+class TLSServer(ThreadingHTTPServer):
+    """HTTPS: the TLS handshake runs in each request's own thread, so a slow
+    or broken client can't hold up the others."""
+
+    def __init__(self, addr: tuple[str, int], handler: type[BaseHTTPRequestHandler],
+                 ctx: ssl.SSLContext):
+        self.ctx = ctx
+        super().__init__(addr, handler)
+
+    def finish_request(self, request: Any, client_address: Any) -> None:
+        request.settimeout(30)
+        try:
+            tls = self.ctx.wrap_socket(request, server_side=True)
+        except (OSError, ssl.SSLError):
+            return  # not TLS, or the client gave up
+        try:
+            self.RequestHandlerClass(tls, client_address, self)
+        finally:
+            tls.close()
+
+
+def tls_context(cert_dir: str) -> ssl.SSLContext | None:
+    cert, key = os.path.join(cert_dir, "cert.pem"), os.path.join(cert_dir, "key.pem")
+    if not (os.path.isfile(cert) and os.path.isfile(key)):
+        return None
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    ctx.load_cert_chain(cert, key)
+    return ctx
+
+
+def split_bind(value: str) -> tuple[str, int]:
+    host, _, port = value.rpartition(":")
+    return host or "0.0.0.0", int(port)
 
 
 def main() -> int:
@@ -668,15 +736,27 @@ def main() -> int:
         sys.exit(f"cannot read the API token: {e}")
     if len(token) < 16:
         sys.exit(f"{token_file}: the token is too short (run install.sh again)")
-    host, _, port = os.environ.get("AI_HID_BIND", "0.0.0.0:80").rpartition(":")
     hid = Hid(HidWriter(os.environ.get("AI_HID_KBD_DEV", "/dev/hidg0")),
               HidWriter(os.environ.get("AI_HID_MOUSE_DEV", "/dev/hidg1")))
     jiggler = Jiggler(HidWriter(os.environ.get("AI_HID_REL_DEV", "/dev/hidg2")),
                       os.environ.get("AI_HID_STATE", "/var/lib/ai-hid/jiggle.json"), usb_mounted)
     api = Api(hid, token, jiggler)
     threading.Thread(target=api.jiggle_forever, daemon=True).start()
-    server = ThreadingHTTPServer((host or "0.0.0.0", int(port)), make_handler(api, find_page()))
-    print(f"ai-hid-pi {VERSION} listening on {host or '0.0.0.0'}:{port}", file=sys.stderr)
+    page = find_page()
+    http_addr = split_bind(os.environ.get("AI_HID_BIND", "0.0.0.0:80"))
+    ctx = tls_context(os.environ.get("AI_HID_TLS_DIR", "/etc/ai-hid/tls"))
+    https_port = None
+    if ctx:
+        tls_addr = split_bind(os.environ.get("AI_HID_TLS_BIND", "0.0.0.0:443"))
+        https_port = tls_addr[1]
+        tls_server = TLSServer(tls_addr, make_handler(api, page), ctx)
+        threading.Thread(target=tls_server.serve_forever, daemon=True).start()
+        print(f"ai-hid-pi {VERSION}: HTTPS on {tls_addr[0]}:{tls_addr[1]}", file=sys.stderr)
+    else:
+        print("no TLS certificate: serving the API over plain HTTP to everyone", file=sys.stderr)
+    server = ThreadingHTTPServer(http_addr, make_handler(api, page, https_port))
+    print(f"ai-hid-pi {VERSION}: HTTP on {http_addr[0]}:{http_addr[1]}"
+          + (" (API for this machine only; others are redirected)" if ctx else ""), file=sys.stderr)
     server.serve_forever()
     return 0
 

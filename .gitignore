@@ -10,3 +10,5 @@ __pycache__/
 .pytest_cache/
 # local notes/credentials
 .env
+# HTTPS certificate and key for the firmware (create with scripts/make-cert.sh)
+/usb_ai_hid/tls_cert.h

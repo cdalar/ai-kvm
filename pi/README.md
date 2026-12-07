@@ -57,8 +57,8 @@ displays to mirror, or the capture card sees an empty second desktop.
 ## Install
 
 1. With Raspberry Pi Imager, write **Raspberry Pi OS Lite (64-bit)**. In
-   its settings, set a hostname (for example `ai-kvm`), your user, Wi-Fi and
-   SSH.
+   its settings, set a hostname (for example `ai-kvm-pi`; not `ai-kvm`,
+   which the S3 uses), your user, Wi-Fi and SSH.
 2. Boot the Pi on its normal power supply, without the splitter yet, and log
    in over SSH:
 
@@ -72,8 +72,23 @@ displays to mirror, or the capture card sees an empty second desktop.
 
    `install.sh` puts the USB-C port in device mode, installs two services
    (`ai-hid-gadget` makes the port a keyboard + mouse, `ai-hid` serves the
-   API on port 80), creates an API token in `/etc/ai-hid/token`, and writes
-   `~/.config/ai-kvm/env` for the MCP server.
+   API and the web page), creates an API token in `/etc/ai-hid/token`, and
+   writes `~/.config/ai-kvm/env` for the MCP server.
+
+   `ai-hid` serves HTTPS on port 443. Port 80 serves the API only to the Pi
+   itself (the MCP server uses `http://127.0.0.1`) and redirects everyone else
+   to HTTPS. `install.sh` makes a self-signed certificate, which browsers warn
+   about. For one they trust, make it with your own CA on your computer and
+   copy it over:
+
+   ```sh
+   scripts/make-cert.sh --out /tmp/pi-cert ai-kvm-pi.local 192.168.1.152
+   scp /tmp/pi-cert/*.pem ai-kvm-pi.local:/tmp/
+   ssh -t ai-kvm-pi.local 'sudo install -m 0600 /tmp/cert.pem /tmp/key.pem /etc/ai-hid/tls/ && rm /tmp/*.pem && sudo systemctl restart ai-hid'
+   ```
+
+   (Trusting the CA once on your computer is described in the top-level
+   README, under the firmware.)
 3. Wire it up as in the diagram, with the splitter, and power the Pi on.
 
 ## Check it
@@ -96,7 +111,7 @@ ai-hid-gadget ai-hid` and `journalctl -u ai-hid`.
 Where Claude Code runs:
 
 ```sh
-claude mcp add ai-kvm -- ssh ai-kvm.local \
+claude mcp add ai-kvm -- ssh ai-kvm-pi.local \
   'set -a; . ~/.config/ai-kvm/env; cd ~/ai-kvm && exec ~/.local/bin/uv run --quiet --script mcp/ai_hid_mcp.py'
 ```
 

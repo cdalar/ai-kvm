@@ -57,7 +57,9 @@ runs:
     # resulting image only proves the build; it cannot join a real network.
     - name: Placeholder secrets
       shell: bash
-      run: cp "$SKETCH/secrets.example.h" "$SKETCH/secrets.h"
+      run: |
+        cp "$SKETCH/secrets.example.h" "$SKETCH/secrets.h"
+        cp "$SKETCH/tls_cert.example.h" "$SKETCH/tls_cert.h"
 
     - name: Compile
       shell: bash

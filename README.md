@@ -32,6 +32,7 @@ The target must use the **US keyboard layout**, and the board only joins
 ```sh
 make setup                               # once: ESP32 core + ArduinoJson
 scripts/make-secrets.sh                  # Wi-Fi SSID/password + a random API token
+scripts/make-cert.sh [IP]                # HTTPS certificate (add the board's IP if you use it)
 make                                     # dist/ai-kvm-xiao-esp32s3-<version>-full.bin
 make flash PORT=/dev/cu.usbmodem1101     # hold BOOT while plugging in
 ```
@@ -41,16 +42,50 @@ the token. Run it in your own terminal, because it prompts for the Wi-Fi
 password. The credentials are compiled into that build, so keep the image
 private. (A later milestone replaces this with on-device setup.)
 
+`scripts/make-cert.sh` writes `usb_ai_hid/tls_cert.h` (gitignored): an HTTPS
+certificate for `ai-kvm.local`, signed by a CA of your own that it creates on
+first use in `~/.config/ai-kvm/ca/`. Trust that CA once on each computer that
+opens the web page, and browsers accept the page without a warning:
+
+```sh
+sudo security add-trusted-cert -d -r trustRoot \
+  -k /Library/Keychains/System.keychain ~/.config/ai-kvm/ca/ca.pem   # macOS
+```
+
+Firefox keeps its own list (Settings > Privacy & Security > Certificates >
+Import). The board serves everything over HTTPS on port 443; port 80 only
+redirects to it. If `tls_cert.h` is the placeholder (as in CI), it serves plain
+HTTP on port 80 instead.
+
 Plug the board into the target. The orange LED stays on until it joins Wi-Fi.
-It is then reachable as `http://ai-hid.local`.
+It is then reachable as `https://ai-kvm.local`.
 
 To the target the board is a plain keyboard: VID:PID `1c4f:0002`,
 manufacturer "USB", product "USB Keyboard", no serial number, and no other
 strings. The Pi gadget uses the same identity.
 
+### Finding the board on a network
+
+It announces itself over mDNS as `ai-kvm.local`, so on the same network
+`https://ai-kvm.local/` just works. To see its IP address:
+
+```sh
+dns-sd -G v4 ai-kvm.local          # macOS: prints the address (Ctrl-C to stop)
+dns-sd -B _https._tcp              # macOS: lists it as "ai-kvm"
+avahi-resolve -n ai-kvm.local      # Linux
+ping ai-kvm.local                  # anywhere with mDNS
+```
+
+Your router's list of connected devices shows it as `ai-kvm` (or
+`esp32s3-...`), and the web page's status line and `/status` include its `ip`.
+The Wi-Fi network is compiled in (`scripts/make-secrets.sh`), so on a new
+network run that again, rebuild and flash. The certificate names
+`ai-kvm.local`; if you also want `https://<ip>/` without a warning, pass the IP
+to `scripts/make-cert.sh`.
+
 ### Web page
 
-Open `http://ai-hid.local/` (or the Pi's address) in a browser for a page that
+Open `https://ai-kvm.local/` (or the Pi's address) in a browser for a page that
 types on the target:
 
 - **Type text:** paste text and send it, with a per-key delay and a Stop
@@ -131,7 +166,8 @@ Configuration comes from the environment:
 
 | Variable | Default | |
 |---|---|---|
-| `AI_HID_URL` | `http://ai-hid.local` | use the IP if the controller has no mDNS |
+| `AI_HID_URL` | `https://ai-kvm.local` | use the IP if the controller has no mDNS (and put it in the certificate) |
+| `AI_HID_CA` | `~/.config/ai-kvm/ca/ca.pem` if it exists | CA the device's HTTPS certificate is checked against |
 | `AI_HID_TOKEN` | none | the token from `secrets.h` |
 | `AI_HID_CAPTURE` | `auto` | index or `/dev/videoN`; `--list-devices` shows them |
 | `AI_HID_SHOT_WIDTH` | `1280` | screenshots are scaled to this width |
@@ -147,7 +183,8 @@ settings in a file on the controller, readable only by you:
 # on the controller (here: aimax)
 git clone https://github.com/cdalar/ai-kvm ~/ai-kvm
 umask 077; mkdir -p ~/.config/ai-kvm
-printf 'AI_HID_URL=http://192.168.1.114\nAI_HID_TOKEN=<token>\n' > ~/.config/ai-kvm/env
+printf 'AI_HID_URL=https://192.168.1.114\nAI_HID_TOKEN=<token>\n' > ~/.config/ai-kvm/env
+# and copy ~/.config/ai-kvm/ca/ca.pem from where you ran make-cert.sh
 
 # where Claude Code runs
 claude mcp add ai-kvm -- ssh aimax \

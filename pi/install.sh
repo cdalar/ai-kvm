@@ -46,6 +46,22 @@ if [ ! -s /etc/ai-hid/token ]; then
 fi
 token=$(cat /etc/ai-hid/token)
 
+# 3b. HTTPS certificate. Self-signed unless you put one from
+# scripts/make-cert.sh in /etc/ai-hid/tls/ (then browsers trust it).
+install -d -m 0700 /etc/ai-hid/tls
+if [ ! -s /etc/ai-hid/tls/cert.pem ] || [ ! -s /etc/ai-hid/tls/key.pem ]; then
+    host=$(hostname)
+    san="DNS:$host.local,DNS:$host"
+    for ip in $(hostname -I 2>/dev/null); do
+        case "$ip" in *:*) ;; *) san="$san,IP:$ip" ;; esac
+    done
+    (umask 077; openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
+        -keyout /etc/ai-hid/tls/key.pem -out /etc/ai-hid/tls/cert.pem -days 825 \
+        -subj "/CN=$host.local" -addext "subjectAltName=$san" \
+        -addext "extendedKeyUsage=serverAuth" 2>/dev/null)
+    echo "made a self-signed HTTPS certificate for $san (browsers will warn; see pi/README.md)"
+fi
+
 # 4. Settings for the MCP server and the local agent, which run on the Pi
 envdir="$home/.config/ai-kvm"
 install -d -m 0700 -o "$user" -g "$(id -gn "$user")" "$envdir"

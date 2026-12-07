@@ -130,7 +130,7 @@ The firmware sketch. It targets the same board and FQBN as the
   whole screen, screenshot coordinates and mouse coordinates line up directly.
   On multi-monitor setups the mapping is OS-specific, so this plan assumes a
   single display.
-- **Wi-Fi:** station mode, with mDNS name `ai-hid.local`. It reconnects on its
+- **Wi-Fi:** station mode, with mDNS name `ai-kvm.local`. It reconnects on its
   own if the link drops.
 - **HTTP API** (`WebServer`, port 80, JSON bodies). Every endpoint except the
   setup page needs `Authorization: Bearer <token>`, compared in constant time.
@@ -178,7 +178,7 @@ card. In testing that is aimax (Ubuntu), with Claude Code on another Mac
 starting it over SSH. Built on the MCP Python SDK 2.x (`MCPServer`).
 
 - **Config** comes from environment variables:
-  - `AI_HID_URL`, default `http://ai-hid.local`.
+  - `AI_HID_URL`, default `https://ai-kvm.local`.
   - `AI_HID_TOKEN`.
   - `AI_HID_CAPTURE`: the capture device's name or index. The default is the
     first UVC device whose name matches "USB Video". `--list-devices` prints
