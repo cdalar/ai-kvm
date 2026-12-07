@@ -120,8 +120,8 @@ The firmware sketch. It targets the same board and FQBN as the
 `usb-mouse-jiggler` repo it came from.
 
 - **USB:** a composite of `USBHIDKeyboard` and `USBHIDAbsoluteMouse`, with
-  product name "USB Keyboard" and no CDC serial (same USB settings as
-  the mouse jiggler). Both are standard HID devices that macOS, Windows and Linux support
+  a plain keyboard's identity (`1c4f:0002`, "USB" / "USB Keyboard", no
+  serial number) and no CDC serial port. Both are standard HID devices that macOS, Windows and Linux support
   natively.
 - **Why an absolute mouse:** the AI says "go to (x, y)" and the pointer lands
   there. It doesn't have to track position or deal with OS pointer

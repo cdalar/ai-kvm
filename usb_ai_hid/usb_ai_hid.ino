@@ -56,6 +56,55 @@ static const uint32_t DEFAULT_TYPE_DELAY_MS = 10;
 static const uint32_t COMBO_HOLD_MS = 40;
 // -----------------------------------------------------------------------------
 
+// ---- USB identity -------------------------------------------------------------
+// The board must look like an ordinary keyboard to the target: a common
+// keyboard's VID:PID, plain strings, no serial number. The core hard-wires a
+// serial (the Wi-Fi MAC) and names its descriptors "TinyUSB ...", so the two
+// TinyUSB callbacks below replace its weak defaults.
+static const uint16_t USB_ID_VID = 0x1c4f;  // same as the Pi gadget
+static const uint16_t USB_ID_PID = 0x0002;
+static const char *USB_ID_MANUFACTURER = "USB";
+static const char *USB_ID_PRODUCT      = "USB Keyboard";
+
+static const tusb_desc_device_t usbDeviceDescriptor = {
+  .bLength = sizeof(tusb_desc_device_t),
+  .bDescriptorType = TUSB_DESC_DEVICE,
+  .bcdUSB = 0x0200,
+  .bDeviceClass = 0,  // class is per interface (HID)
+  .bDeviceSubClass = 0,
+  .bDeviceProtocol = 0,
+  .bMaxPacketSize0 = CFG_TUD_ENDPOINT0_SIZE,
+  .idVendor = USB_ID_VID,
+  .idProduct = USB_ID_PID,
+  .bcdDevice = 0x0110,
+  .iManufacturer = 1,
+  .iProduct = 2,
+  .iSerialNumber = 0,  // no serial number
+  .bNumConfigurations = 1,
+};
+
+extern "C" const uint8_t *tud_descriptor_device_cb(void) {
+  return (const uint8_t *)&usbDeviceDescriptor;
+}
+
+// Index 0 is the language list, 1 and 2 the strings above. Every other index
+// (the core's "TinyUSB Device" / "TinyUSB HID" names) reads as empty.
+extern "C" const uint16_t *tud_descriptor_string_cb(uint8_t index, uint16_t langid) {
+  (void)langid;
+  static uint16_t desc[1 + 32];
+  size_t n = 0;
+  if (index == 0) {
+    desc[1] = 0x0409;  // English (US)
+    n = 1;
+  } else {
+    const char *str = index == 1 ? USB_ID_MANUFACTURER : index == 2 ? USB_ID_PRODUCT : "";
+    for (; str[n] && n < 32; n++) desc[1 + n] = (uint8_t)str[n];
+  }
+  desc[0] = (uint16_t)((TUSB_DESC_STRING << 8) | (2 * n + 2));
+  return desc;
+}
+// -----------------------------------------------------------------------------
+
 USBHIDKeyboard Keyboard;
 USBHIDAbsoluteMouse Mouse;
 WebServer server(80);
@@ -410,7 +459,14 @@ void setup() {
   pinMode(LED_BUILTIN, OUTPUT);
   digitalWrite(LED_BUILTIN, LOW);  // LED on (active low) until Wi-Fi is up
 
-  USB.productName("USB Keyboard");
+  // Strings and IDs for the core too; the callbacks above are what the host
+  // reads. Bus powered at 100 mA, like a plain keyboard.
+  USB.VID(USB_ID_VID);
+  USB.PID(USB_ID_PID);
+  USB.manufacturerName(USB_ID_MANUFACTURER);
+  USB.productName(USB_ID_PRODUCT);
+  USB.usbAttributes(0);
+  USB.usbPower(100);
   Keyboard.begin();
   Mouse.begin();
   USB.begin();
