@@ -63,8 +63,15 @@ FLAP_T = 0.6          # flap thickness (thinner = softer; 1.4 felt solid)
 PLUNGER_D = 3.0
 LABEL_DEPTH = 0.5     # B / R letters debossed into the lid beside the flaps
 LABEL_SIZE = 3.2
-ANT_SLOT_W = 1.8      # antenna (U.FL) cable slots in the back wall
-ANT_SLOT_D = 3.0
+# U.FL antenna socket, on top at the far end, on the R side. Center measured
+# from the far (back) edge and from the R-side long edge (from a photo, so the
+# slots below are generous).
+UFL_FROM_BACK = 4.0
+UFL_FROM_SIDE = 3.3
+ANT_SLOT_W = 1.8      # cable slot in the back wall on the B side (spare)
+ANT_SLOT_D = 3.0      # slot depth down from the top of the wall
+ANT_SIDE_SLOT = 4.0   # side-wall slot length, beside the socket
+ANT_BACK_SLOT = 6.0   # back-wall slot width on the R side, toward the socket
 PRY_W = 4.0           # pry notches at the lid seam, over each latch arm
 PRY_D = 0.8           # depth into the wall from the outside
 PRY_H = 0.8           # depth down from the top of the wall
@@ -137,7 +144,8 @@ Z_CEIL = Z_PCB_TOP + COMP_H        # inside of the lid
 Z_TOP = Z_CEIL + TOP
 Y_MID = (IY0 + IY1) / 2
 
-ANT_Y = (IY0 + 2.0, IY1 - 2.0)
+UFL_X = PCB_L - UFL_FROM_BACK
+UFL_Y = PCB_Y0 + UFL_FROM_SIDE
 BUTTONS = {  # label -> (x, y) of the button center
     "R": (BTN_X, PCB_Y0 + BTN_Y),
     "B": (BTN_X, PCB_Y1 - BTN_Y),
@@ -210,10 +218,19 @@ def bottom():
     for y0, y1 in ((OY0 - 1, OY0 + PRY_D), (OY1 - PRY_D, OY1 + 1)):
         m -= box(px - PRY_W / 2, y0, Z_CEIL - PRY_H, px + PRY_W / 2, y1, Z_CEIL + 1)
 
-    # antenna cable slots in the back wall, at both corners, open at the top
-    for yc in ANT_Y:
-        m -= box(IX1 - 0.1, yc - ANT_SLOT_W / 2, Z_CEIL - ANT_SLOT_D, OX1 + 0.1,
-                 yc + ANT_SLOT_W / 2, Z_CEIL + 1)
+    # antenna cable slots, open at the top (the lid closes them). The plug
+    # turns, so the cable can leave sideways, through the long wall right next
+    # to the socket, or backwards, through a wide slot in the back wall. Both
+    # start above the ribs, below the cable.
+    z0 = Z_CEIL - ANT_SLOT_D
+    sx1 = IX1 - 0.4
+    sx0 = max(sx1 - ANT_SIDE_SLOT, ARM_X1 + 0.4)   # clear of the latch groove
+    m -= box(sx0, OY0 - 1, z0, sx1, IY0 + 0.1, Z_CEIL + 1)
+    m -= box(IX1 - 0.1, IY0 + 0.6, z0, OX1 + 1,
+             min(IY0 + 0.6 + ANT_BACK_SLOT, Y_MID - 1), Z_CEIL + 1)
+    # a narrow spare on the B side, for a board with the socket the other way
+    yc = IY1 - 2.0
+    m -= box(IX1 - 0.1, yc - ANT_SLOT_W / 2, z0, OX1 + 1, yc + ANT_SLOT_W / 2, Z_CEIL + 1)
 
     # floor vents: honeycomb through the floor. Three shallow channels in the
     # underside run along the case through the hexagon rows and out at both
