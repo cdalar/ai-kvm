@@ -18,6 +18,8 @@
 //   POST /mouse/scroll  {"dy": 3, "dx": 0}      (dy > 0 scrolls down)
 //   POST /sequence      {"steps": [{"keys": [...]}, {"text": "..."}, {"sleep_ms": 500}, ...]}
 //   POST /release
+//   GET  /jiggle        {"enabled": true, "interval_s": 60}
+//   POST /jiggle        {"enabled": false} and/or {"interval_s": 30}
 // GET / (no token needed) serves the keyboard web page from web/index.html.
 // Coordinates are fractions of the screen, 0.0-1.0. Text is US-ASCII only.
 
@@ -44,6 +46,8 @@
 #include "USBHIDMouse.h"
 #include "api_types.h"
 #include "web_page.h"  // generated from web/index.html
+#include "nudge_mouse.h"
+#include <Preferences.h>
 
 static const char *FW_VERSION = "0.1.0";
 static const char *HOSTNAME   = "ai-hid";  // reachable as ai-hid.local
@@ -109,6 +113,19 @@ extern "C" const uint16_t *tud_descriptor_string_cb(uint8_t index, uint16_t lang
 
 USBHIDKeyboard Keyboard;
 USBHIDAbsoluteMouse Mouse;
+NudgeMouse Nudge;
+
+// ---- Mouse jiggle ---------------------------------------------------------------
+// Keeps the target awake: when nothing was sent for interval_s seconds, the
+// pointer moves one step and straight back. On by default; the setting is kept
+// in flash (NVS) across reboots.
+static const uint32_t JIGGLE_DEFAULT_S = 60;
+static const uint32_t JIGGLE_MIN_S = 10;
+static const uint32_t JIGGLE_MAX_S = 3600;
+static Preferences prefs;
+static bool jiggleOn = true;
+static uint32_t jiggleIntervalS = JIGGLE_DEFAULT_S;
+static uint32_t lastActivityMs = 0;  // last action or jiggle
 WebServer server(80);
 
 static int16_t lastX = 0, lastY = 0;  // last absolute pointer position (0..32767)
@@ -427,6 +444,7 @@ static void handleAction(Action action) {
   if (!action(a, false, f)) return sendError(f.status, f.err);
   uint32_t t0 = millis();
   action(a, true, f);
+  lastActivityMs = millis();
   JsonDocument res;
   res["ok"] = true;
   res["ms"] = millis() - t0;
@@ -442,12 +460,54 @@ static void handleStatus() {
   doc["ip"] = WiFi.localIP().toString();
   doc["rssi"] = WiFi.RSSI();
   doc["uptime_ms"] = millis();
+  doc["jiggle"]["enabled"] = jiggleOn;
+  doc["jiggle"]["interval_s"] = jiggleIntervalS;
   sendJson(200, doc);
+}
+
+static void sendJiggle() {
+  JsonDocument doc;
+  doc["ok"] = true;
+  doc["enabled"] = jiggleOn;
+  doc["interval_s"] = jiggleIntervalS;
+  sendJson(200, doc);
+}
+
+static void handleJiggle() {
+  if (!authorized()) return sendError(401, "missing or wrong bearer token");
+  if (server.method() == HTTP_GET) return sendJiggle();
+  JsonDocument doc;
+  const String &body = server.arg("plain");
+  if (body.length() > 256) return sendError(413, "request body too large");
+  DeserializationError e = deserializeJson(doc, body.length() ? body : String("{}"));
+  if (e) return sendError(400, String("bad JSON: ") + e.c_str());
+  JsonVariantConst en = doc["enabled"], iv = doc["interval_s"];
+  if (!en.isNull() && !en.is<bool>()) return sendError(400, "\"enabled\" must be true or false");
+  if (!iv.isNull()) {
+    if (!iv.is<uint32_t>() || iv.as<uint32_t>() < JIGGLE_MIN_S || iv.as<uint32_t>() > JIGGLE_MAX_S)
+      return sendError(400, "\"interval_s\" must be " + String(JIGGLE_MIN_S) + ".." + String(JIGGLE_MAX_S));
+  }
+  if (!en.isNull()) jiggleOn = en.as<bool>();
+  if (!iv.isNull()) jiggleIntervalS = iv.as<uint32_t>();
+  prefs.putBool("jig_on", jiggleOn);
+  prefs.putUInt("jig_s", jiggleIntervalS);
+  lastActivityMs = millis();  // count from now
+  sendJiggle();
+}
+
+static void jiggleTick() {
+  if (!jiggleOn || !(bool)USB) return;
+  if (millis() - lastActivityMs < jiggleIntervalS * 1000UL) return;
+  Nudge.move(1, 1);
+  delay(20);
+  Nudge.move(-1, -1);
+  lastActivityMs = millis();
 }
 
 static void handleRelease() {
   if (!authorized()) return sendError(401, "missing or wrong bearer token");
   releaseEverything();
+  lastActivityMs = millis();
   JsonDocument doc;
   doc["ok"] = true;
   sendJson(200, doc);
@@ -471,7 +531,13 @@ void setup() {
   USB.usbPower(100);
   Keyboard.begin();
   Mouse.begin();
+  Nudge.begin();
   USB.begin();
+
+  prefs.begin("kbd", false);
+  jiggleOn = prefs.getBool("jig_on", true);
+  jiggleIntervalS = prefs.getUInt("jig_s", JIGGLE_DEFAULT_S);
+  if (jiggleIntervalS < JIGGLE_MIN_S || jiggleIntervalS > JIGGLE_MAX_S) jiggleIntervalS = JIGGLE_DEFAULT_S;
 
   WiFi.mode(WIFI_STA);
   WiFi.setHostname(HOSTNAME);
@@ -487,6 +553,8 @@ void setup() {
   });
   server.on("/status", HTTP_GET, handleStatus);
   server.on("/release", HTTP_POST, handleRelease);
+  server.on("/jiggle", HTTP_GET, handleJiggle);
+  server.on("/jiggle", HTTP_POST, handleJiggle);
   server.on("/type", HTTP_POST, [] { handleAction(actType); });
   server.on("/keys", HTTP_POST, [] { handleAction(actKeys); });
   server.on("/mouse/move", HTTP_POST, [] { handleAction(actMove); });
@@ -509,5 +577,6 @@ void loop() {
     }
   }
   server.handleClient();
+  jiggleTick();
   delay(2);
 }

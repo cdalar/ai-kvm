@@ -1,5 +1,6 @@
 #!/bin/bash
-# Makes the Raspberry Pi 4's USB-C port a USB keyboard plus absolute mouse
+# Makes the Raspberry Pi 4's USB-C port a USB keyboard, an absolute mouse and a
+# small relative mouse (for the jiggle)
 # (a Linux HID gadget through configfs).
 #
 #   ai-hid-gadget.sh up     create the gadget and attach it to the USB port
@@ -25,6 +26,9 @@ KBD_DESC='\x05\x01\x09\x06\xa1\x01\x05\x07\x19\xe0\x29\xe7\x15\x00\x25\x01\x75\x
 # Absolute mouse: 3 buttons + 5 pad bits, X and Y 0..32767 (16-bit),
 # wheel -127..127, horizontal pan (AC Pan) -127..127. 7 bytes.
 MOUSE_DESC='\x05\x01\x09\x02\xa1\x01\x09\x01\xa1\x00\x05\x09\x19\x01\x29\x03\x15\x00\x25\x01\x95\x03\x75\x01\x81\x02\x95\x01\x75\x05\x81\x03\x05\x01\x09\x30\x09\x31\x16\x00\x00\x26\xff\x7f\x75\x10\x95\x02\x81\x02\x09\x38\x15\x81\x25\x7f\x75\x08\x95\x01\x81\x06\x05\x0c\x0a\x38\x02\x15\x81\x25\x7f\x75\x08\x95\x01\x81\x06\xc0\xc0'
+# Relative mouse, used only to nudge the pointer for the jiggle: 3 buttons,
+# X, Y and wheel as signed bytes (4-byte reports).
+REL_DESC='\x05\x01\x09\x02\xa1\x01\x09\x01\xa1\x00\x05\x09\x19\x01\x29\x03\x15\x00\x25\x01\x95\x03\x75\x01\x81\x02\x95\x01\x75\x05\x81\x03\x05\x01\x09\x30\x09\x31\x09\x38\x15\x81\x25\x7f\x75\x08\x95\x03\x81\x06\xc0\xc0'
 
 # configfs keeps only the last write() to report_desc, and printf splits its
 # output at the 0x0a byte in the mouse descriptor. dd collects the whole
@@ -37,9 +41,9 @@ down() {
     [ "${1:-}" = old ] || down_old
     [ -d "$G" ] || return 0
     echo "" > "$G/UDC" 2>/dev/null || true
-    rm -f "$G"/configs/c.1/hid.usb0 "$G"/configs/c.1/hid.usb1
+    rm -f "$G"/configs/c.1/hid.usb0 "$G"/configs/c.1/hid.usb1 "$G"/configs/c.1/hid.usb2
     rmdir "$G"/configs/c.1/strings/0x409 "$G"/configs/c.1 2>/dev/null || true
-    rmdir "$G"/functions/hid.usb0 "$G"/functions/hid.usb1 2>/dev/null || true
+    rmdir "$G"/functions/hid.usb0 "$G"/functions/hid.usb1 "$G"/functions/hid.usb2 2>/dev/null || true
     rmdir "$G"/strings/0x409 "$G" 2>/dev/null || true
 }
 
@@ -79,17 +83,24 @@ up() {
     echo 7 > functions/hid.usb1/report_length
     write_desc functions/hid.usb1/report_desc "$MOUSE_DESC"
 
+    mkdir -p functions/hid.usb2
+    echo 0 > functions/hid.usb2/protocol      # relative mouse, jiggle only
+    echo 0 > functions/hid.usb2/subclass
+    echo 4 > functions/hid.usb2/report_length
+    write_desc functions/hid.usb2/report_desc "$REL_DESC"
+
     mkdir -p configs/c.1
     echo 100 > configs/c.1/MaxPower
     ln -s functions/hid.usb0 configs/c.1/
     ln -s functions/hid.usb1 configs/c.1/
+    ln -s functions/hid.usb2 configs/c.1/
 
     udc=$(ls /sys/class/udc 2>/dev/null | head -n1 || true)
     if [ -z "$udc" ]; then
         echo "no USB device controller: is dtoverlay=dwc2,dr_mode=peripheral in config.txt? (reboot after adding it)" >&2
         exit 1
     fi
-    for f in hid.usb0:$KBD_DESC hid.usb1:$MOUSE_DESC; do
+    for f in hid.usb0:$KBD_DESC hid.usb1:$MOUSE_DESC hid.usb2:$REL_DESC; do
         want=$(printf %b "${f#*:}" | wc -c)
         got=$(wc -c < "functions/${f%%:*}/report_desc")
         [ "$want" -eq "$got" ] || { echo "${f%%:*}: report descriptor is $got bytes, expected $want" >&2; exit 1; }
