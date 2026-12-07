@@ -72,3 +72,78 @@ python3 -m venv .venv && .venv/bin/pip install manifold3d numpy matplotlib
 | the lid rattles or binds in the walls | `ARM_GAP` |
 | the pry notch is too small for your nail or tool | `PRY_W`, `PRY_D`, `PRY_H` |
 | the USB-C plug doesn't seat fully | `USB_OVERHANG` (sets the front wall thickness) |
+
+# Case for a Raspberry Pi 4 with the HDMI to CSI adapter
+
+One box, 92.6 × 62.5 × 27.8 mm, for a Raspberry Pi 4 Model B and a
+[Waveshare HDMI to CSI Adapter](https://www.waveshare.com/wiki/HDMI_to_CSI_Adapter)
+(SKU 19137, TC358743): the Pi captures the target's screen through its own
+camera port, with no USB capture card.
+
+- The Pi lies on four posts in the tray, held by four M2.5 screws.
+- The adapter hangs under the lid on four bosses, above the left half of the
+  Pi, held by four M2.5 screws. Its HDMI input comes out of the left wall,
+  above the microSD slot.
+- Every Pi port stays usable: USB-C, both micro-HDMI and audio in the front
+  wall, the USB and Ethernet jacks in the right wall, microSD in the left wall.
+- The lid clicks on: a lip inside the front and back walls has a hook in the
+  middle that catches in a groove. Honeycomb vents go through the lid, over the
+  adapter and over the right half of the Pi, and through the floor under the
+  processor, with channels underneath so air gets in with the case flat on a
+  table.
+
+| File | What it is |
+| --- | --- |
+| `pi4_capture_case_bottom.stl` | tray, already oriented for printing |
+| `pi4_capture_case_lid.stl` | lid, already flipped top face down for printing |
+| `pi4_capture_case_assembled_preview.stl` | both parts assembled, to look at only |
+| `pi4_capture_case.py` | the generator; all dimensions are parameters at the top |
+
+Print both parts without supports, 0.2 mm layers, PETG or PLA. The tray's port
+openings are short bridges.
+
+## You need
+
+- 8 × M2.5 × 6 mm self-tapping screws (4 for the Pi, 4 for the adapter)
+- the adapter's 15-pin camera ribbon (the one Waveshare includes fits)
+- optional: a low heatsink on the Pi's processor, at most 8 mm tall
+
+## Assembly
+
+1. Screw the adapter onto the four bosses under the lid, components facing
+   away from the lid. The bosses sit near one short edge: the HDMI socket
+   faces that edge, into the gap between its two short tabs. Turn the lid
+   over on the bench to do it.
+2. Plug the ribbon into the adapter first, then into the Pi's camera port
+   (between micro-HDMI 1 and the audio jack), metal contacts toward the
+   micro-HDMI ports.
+3. Put the Pi in the tray right end first, so the USB and Ethernet jacks go
+   into their openings, then lower the left end onto the posts. Screw it down.
+4. Fold the ribbon over the Pi and lower the lid. The adapter's HDMI socket
+   drops into the notch in the left wall. Press until both hooks click.
+5. To open, put a fingernail or coin into the notch in the middle of the front
+   or back edge and lift.
+
+On the Pi, add `dtoverlay=tc358743` to `/boot/firmware/config.txt` and reboot;
+the adapter then shows up as `/dev/video0`.
+
+## If something doesn't fit
+
+The Pi's dimensions follow the Raspberry Pi 4 mechanical drawing. The adapter's
+outline (45 × 30 mm) and its holes (30 × 23 mm apart, 3.5 mm in from the edges,
+2.65 mm across) follow Waveshare's outline drawing. The adapter's HDMI socket
+height and position were read from photos: measure them before the final
+print.
+
+```sh
+uv run --no-project --with manifold3d --with numpy --with matplotlib python case/pi4_capture_case.py
+```
+
+| Problem | Parameter |
+| --- | --- |
+| the adapter's HDMI socket misses the notch | `AD_HDMI_Y0`, `AD_HDMI_Y1`, `AD_HDMI_H`, `AD_Y0` |
+| the adapter touches a heatsink or the ribbon | `AD_GAP` (raises the adapter, and the case with it) |
+| a Pi port is off its opening | `USBC_X`, `UHDMI_X`, `AUDIO_X`, `USB_Y`, `ETH_Y`, `FRONT_PORT_Z` |
+| the Pi's jacks don't reach through the right wall | `RIGHT_GAP` |
+| the lid doesn't click, or is too hard to close | `ENGAGE`, `LIP_T` |
+| screws are too tight or strip | `PILOT_D` |
