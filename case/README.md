@@ -43,8 +43,8 @@ floor vent even when the case lies flat on a table. All the vents print without 
    long side and lift. The notch sits right over the latch hook, so the hook
    slips out of its groove. Then tilt the lid to free the other side.
 
-With the USB-C end pointing away from you, B is on the left and R is on the
-right. To flash the board, hold B while you plug it in (`make flash` in the
+With the USB-C end pointing away from you, R is on the left and B is on the
+right, as printed on the board. To flash the board, hold B while you plug it in (`make flash` in the
 top-level README).
 
 ## If something doesn't fit
