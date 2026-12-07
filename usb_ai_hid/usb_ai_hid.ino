@@ -58,7 +58,7 @@
 #include <Preferences.h>
 
 static const char *FW_VERSION = "0.1.0";
-static const char *HOSTNAME   = "ai-hid";  // reachable as ai-hid.local
+static const char *HOSTNAME   = "ai-kvm";  // reachable as ai-kvm.local
 
 // ---- Limits -----------------------------------------------------------------
 static const size_t   MAX_BODY      = 16384;  // bytes per request

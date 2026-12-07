@@ -11,7 +11,7 @@
 # Firefox keeps its own list: Settings > Certificates > Import.
 #
 # Without --out: a certificate for the S3 firmware, written to
-# usb_ai_hid/tls_cert.h (gitignored), for ai-hid.local plus any NAME or IP given.
+# usb_ai_hid/tls_cert.h (gitignored), for ai-kvm.local plus any NAME or IP given.
 # Rebuild and flash afterwards.
 #
 # With --out DIR: cert.pem and key.pem in DIR, for the names given, e.g. for the
@@ -26,7 +26,7 @@ if [ "${1:-}" = "--out" ]; then
 fi
 NAMES=("$@")
 if [ -z "$OUT" ]; then
-  NAMES=(ai-hid.local ai-hid "${NAMES[@]}")
+  NAMES=(ai-kvm.local ai-kvm "${NAMES[@]}")
 fi
 [ ${#NAMES[@]} -gt 0 ] || { echo "error: give at least one host name or IP" >&2; exit 1; }
 

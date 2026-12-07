@@ -3,7 +3,7 @@
 #
 # Calls the AI HID firmware's HTTP API, for testing by hand before the MCP
 # server exists. The token comes from AI_HID_TOKEN, or else from
-# usb_ai_hid/secrets.h; the address from AI_HID_URL (default https://ai-hid.local),
+# usb_ai_hid/secrets.h; the address from AI_HID_URL (default https://ai-kvm.local),
 # checked against AI_HID_CA (default ~/.config/ai-kvm/ca/ca.pem, from make-cert.sh).
 #
 #   scripts/ai-hid.sh status
@@ -15,7 +15,7 @@
 set -euo pipefail
 EP="${1:?usage: ai-hid.sh <endpoint> [json]}"
 BODY="${2:-}"
-URL="${AI_HID_URL:-https://ai-hid.local}"
+URL="${AI_HID_URL:-https://ai-kvm.local}"
 CA="${AI_HID_CA:-$HOME/.config/ai-kvm/ca/ca.pem}"
 SECRETS="$(dirname "$0")/../usb_ai_hid/secrets.h"
 TOKEN="${AI_HID_TOKEN:-}"

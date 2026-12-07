@@ -15,7 +15,7 @@ thread). Hands: the usb_ai_hid firmware on a XIAO ESP32-S3 plugged into the
 target, reached over HTTP. See docs/plans/ai-keyboard.md.
 
 Configuration (environment):
-  AI_HID_URL          device URL, default https://ai-hid.local
+  AI_HID_URL          device URL, default https://ai-kvm.local
   AI_HID_CA           CA certificate the device's HTTPS certificate is checked
                       against, default ~/.config/ai-kvm/ca/ca.pem if it exists
                       (scripts/make-cert.sh), else the system's CAs
@@ -290,7 +290,7 @@ class Screen:
 
 # ---- device ---------------------------------------------------------------
 
-DEFAULT_URL = "https://ai-hid.local"
+DEFAULT_URL = "https://ai-kvm.local"
 DEFAULT_CA = os.path.expanduser("~/.config/ai-kvm/ca/ca.pem")
 
 
