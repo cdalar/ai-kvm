@@ -28,6 +28,7 @@ import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import Any, Callable
 
 VERSION = "0.1.0-pi"
@@ -495,10 +496,36 @@ class Api:
             return e.status, {"ok": False, "error": str(e)}
 
 
-def make_handler(api: Api) -> type[BaseHTTPRequestHandler]:
+def find_page() -> Path | None:
+    """The keyboard web page: installed next to this file, or in the repo's web/."""
+    env = os.environ.get("AI_HID_PAGE")
+    here = Path(__file__).resolve().parent
+    for p in ([Path(env)] if env else [here / "index.html", here.parent / "web" / "index.html"]):
+        if p.is_file():
+            return p
+    return None
+
+
+def make_handler(api: Api, page: Path | None = None) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
         server_version = "httpd"
         sys_version = ""
+
+        def _page(self) -> None:
+            # The page holds no secrets: it asks for the token and sends it with each call.
+            try:
+                out = page.read_bytes() if page else b""
+            except OSError:
+                out = b""
+            if not out:
+                self.send_error(404, "no web page installed")
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Content-Length", str(len(out)))
+            self.end_headers()
+            self.wfile.write(out)
 
         def _serve(self, method: str) -> None:
             n = int(self.headers.get("Content-Length") or 0)
@@ -515,7 +542,10 @@ def make_handler(api: Api) -> type[BaseHTTPRequestHandler]:
             self.wfile.write(out)
 
         def do_GET(self) -> None:  # noqa: N802
-            self._serve("GET")
+            if self.path.split("?")[0] in ("/", "/index.html"):
+                self._page()
+            else:
+                self._serve("GET")
 
         def do_POST(self) -> None:  # noqa: N802
             self._serve("POST")
@@ -538,7 +568,7 @@ def main() -> int:
     host, _, port = os.environ.get("AI_HID_BIND", "0.0.0.0:80").rpartition(":")
     hid = Hid(HidWriter(os.environ.get("AI_HID_KBD_DEV", "/dev/hidg0")),
               HidWriter(os.environ.get("AI_HID_MOUSE_DEV", "/dev/hidg1")))
-    server = ThreadingHTTPServer((host or "0.0.0.0", int(port)), make_handler(Api(hid, token)))
+    server = ThreadingHTTPServer((host or "0.0.0.0", int(port)), make_handler(Api(hid, token), find_page()))
     print(f"ai-hid-pi {VERSION} listening on {host or '0.0.0.0'}:{port}", file=sys.stderr)
     server.serve_forever()
     return 0

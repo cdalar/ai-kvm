@@ -48,6 +48,24 @@ To the target the board is a plain keyboard: VID:PID `1c4f:0002`,
 manufacturer "USB", product "USB Keyboard", no serial number, and no other
 strings. The Pi gadget uses the same identity.
 
+### Web page
+
+Open `http://ai-hid.local/` (or the Pi's address) in a browser for a page that
+types on the target:
+
+- **Type text:** paste text and send it, with a per-key delay and a Stop
+  button. Smart quotes, dashes and other look-alikes can be turned into ASCII
+  first, since only US-layout characters can be typed.
+- **Live keys:** click the capture box and every key you press goes to the
+  target, with Ctrl, Option, Shift and Cmd.
+- **Shortcuts:** buttons for macOS and Windows shortcuts the browser would
+  otherwise keep (Cmd+Tab, Cmd+Q, Ctrl+Alt+Del), and a box for any combination.
+
+The page asks for the API token once and keeps it in that browser. It lives in
+`web/index.html`; after editing it, run `make web` to regenerate the copy the
+firmware embeds (`usb_ai_hid/web_page.h`). The Pi serves the file installed by
+`pi/install.sh`.
+
 ### API
 
 Every request needs `Authorization: Bearer <token>`. `scripts/ai-hid.sh` adds

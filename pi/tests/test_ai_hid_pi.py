@@ -212,6 +212,23 @@ def test_http_round_trip(api):
         server.shutdown()
 
 
+def test_web_page_is_served_without_a_token(api):
+    page = os.path.join(HERE, "..", "..", "web", "index.html")
+    server = p.ThreadingHTTPServer(("127.0.0.1", 0), p.make_handler(api, p.Path(page)))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{server.server_address[1]}/") as r:
+            assert r.headers["Content-Type"].startswith("text/html")
+            assert b"<title>Keyboard</title>" in r.read()
+        assert api.kbd.reports == []
+    finally:
+        server.shutdown()
+
+
+def test_find_page_uses_the_repo_copy():
+    assert p.find_page() is not None and p.find_page().name == "index.html"
+
+
 # ---- gadget descriptors ----------------------------------------------------
 
 

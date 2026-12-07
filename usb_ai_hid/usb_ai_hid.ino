@@ -18,6 +18,7 @@
 //   POST /mouse/scroll  {"dy": 3, "dx": 0}      (dy > 0 scrolls down)
 //   POST /sequence      {"steps": [{"keys": [...]}, {"text": "..."}, {"sleep_ms": 500}, ...]}
 //   POST /release
+// GET / (no token needed) serves the keyboard web page from web/index.html.
 // Coordinates are fractions of the screen, 0.0-1.0. Text is US-ASCII only.
 
 #include <Arduino.h>
@@ -42,6 +43,7 @@
 #include "USBHIDKeyboard.h"
 #include "USBHIDMouse.h"
 #include "api_types.h"
+#include "web_page.h"  // generated from web/index.html
 
 static const char *FW_VERSION = "0.1.0";
 static const char *HOSTNAME   = "ai-hid";  // reachable as ai-hid.local
@@ -478,6 +480,11 @@ void setup() {
 
   const char *headers[] = {"Authorization"};
   server.collectHeaders(headers, 1);
+  server.on("/", HTTP_GET, [] {
+    // The page holds no secrets: it asks for the token and sends it with each call.
+    server.sendHeader("Cache-Control", "no-cache");
+    server.send_P(200, "text/html; charset=utf-8", WEB_PAGE);
+  });
   server.on("/status", HTTP_GET, handleStatus);
   server.on("/release", HTTP_POST, handleRelease);
   server.on("/type", HTTP_POST, [] { handleAction(actType); });

@@ -18,7 +18,7 @@ IMAGE   := dist/ai-kvm-xiao-$(CHIP)-$(VERSION)-full.bin
 PORT    ?=
 BAUD    ?= 921600
 
-.PHONY: all setup build image flash test clean help
+.PHONY: all setup build image flash test web clean help
 all: image
 
 setup:
@@ -43,10 +43,14 @@ flash: image
 	@test -n "$(PORT)" || { echo "PORT is required, e.g. make flash PORT=/dev/cu.usbmodem1101"; exit 1; }
 	esptool --chip $(CHIP) --port "$(PORT)" --baud $(BAUD) write-flash 0x0 $(IMAGE)
 
+# Embeds web/index.html in the firmware (usb_ai_hid/web_page.h).
+web:
+	python3 scripts/gen-web-page.py
+
 MCP_DEPS := --with "mcp>=2.3,<3" --with "httpx>=0.27" --with "numpy>=1.26" \
             --with "opencv-python-headless>=4.9" --with pytest
 test:
-	uv run --no-project $(MCP_DEPS) pytest -q mcp/tests agent/tests pi/tests
+	uv run --no-project $(MCP_DEPS) pytest -q mcp/tests agent/tests pi/tests web/tests
 
 clean:
 	rm -rf build-out dist
