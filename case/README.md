@@ -117,8 +117,10 @@ openings are short bridges.
 2. Plug the ribbon into the adapter first, then into the Pi's camera port
    (between micro-HDMI 1 and the audio jack), metal contacts toward the
    micro-HDMI ports.
-3. Put the Pi in the tray right end first, so the USB and Ethernet jacks go
-   into their openings, then lower the left end onto the posts. Screw it down.
+3. Lower the Pi straight down onto the posts. The USB and Ethernet jacks drop
+   into their openings in the right wall, which are open at the top. Push it
+   toward the right wall so the jacks sit flush with the outside, then screw
+   it down.
 4. Fold the ribbon over the Pi and lower the lid. The adapter's HDMI socket
    drops into the notch in the left wall. Press until both hooks click.
 5. To open, put a fingernail or coin into the notch in the middle of the front
@@ -145,5 +147,6 @@ uv run --no-project --with manifold3d --with numpy --with matplotlib python case
 | the adapter touches a heatsink or the ribbon | `AD_GAP` (raises the adapter, and the case with it) |
 | a Pi port is off its opening | `USBC_X`, `UHDMI_X`, `AUDIO_X`, `USB_Y`, `ETH_Y`, `FRONT_PORT_Z` |
 | the Pi's jacks don't reach through the right wall | `RIGHT_GAP` |
+| a jack's front flange catches on the right wall | `USB_W`, `ETH_W` |
 | the lid doesn't click, or is too hard to close | `ENGAGE`, `LIP_T` |
 | screws are too tight or strip | `PILOT_D` |
