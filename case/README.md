@@ -75,7 +75,7 @@ python3 -m venv .venv && .venv/bin/pip install manifold3d==3.3.2 numpy matplotli
 
 # Case for a Raspberry Pi 4 with the HDMI to CSI adapter
 
-One box, 92.6 × 62.5 × 27.8 mm, for a Raspberry Pi 4 Model B and a
+One box, 91.5 × 62.5 × 27.8 mm, for a Raspberry Pi 4 Model B and a
 [Waveshare HDMI to CSI Adapter](https://www.waveshare.com/wiki/HDMI_to_CSI_Adapter)
 (SKU 19137, TC358743): the Pi captures the target's screen through its own
 camera port, with no USB capture card.
@@ -89,8 +89,7 @@ camera port, with no USB capture card.
 - The lid clicks on: a lip inside the front and back walls has a hook in the
   middle that catches in a groove. Honeycomb vents go through the lid, over the
   adapter and over the right half of the Pi, and through the floor under the
-  processor, with channels underneath so air gets in with the case flat on a
-  table.
+  processor.
 
 | File | What it is |
 | --- | --- |
@@ -146,7 +145,7 @@ uv run --no-project --with manifold3d==3.3.2 --with numpy --with matplotlib pyth
 | the adapter's HDMI socket misses the notch | `AD_HDMI_Y0`, `AD_HDMI_Y1`, `AD_HDMI_H`, `AD_Y0` |
 | the adapter touches a heatsink or the ribbon | `AD_GAP` (raises the adapter, and the case with it) |
 | a Pi port is off its opening | `USBC_X`, `UHDMI_X`, `AUDIO_X`, `USB_Y`, `ETH_Y`, `FRONT_PORT_Z` |
-| the Pi's jacks don't reach through the right wall | `RIGHT_GAP` |
+| the Pi's jacks don't reach through the right wall | `RIGHT_GAP`, `RIGHT_WALL` |
 | a jack's front flange catches on the right wall | `USB_W`, `ETH_W` |
 | the lid doesn't click, or is too hard to close | `ENGAGE`, `LIP_T` |
 | screws are too tight or strip | `PILOT_D` |

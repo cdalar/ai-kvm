@@ -80,7 +80,8 @@ TOP = 2.0
 R_CORNER = 3.0
 SD_GAP = 3.0          # Pi's left edge to the left wall (room for the card)
 BACK_GAP = 1.0
-RIGHT_GAP = 0.6
+RIGHT_GAP = 0.3
+RIGHT_WALL = 1.2      # thin, so the USB and Ethernet jacks stick out past it
 LIP_T = 1.2           # lid lip inside the front and back walls
 LIP_H = 5.0
 LIP_GAP = 0.2
@@ -88,12 +89,11 @@ HOOK_W = 20.0         # hook length along the wall, in the middle
 ENGAGE = 0.5          # hook depth into the wall groove
 PRY_W, PRY_D, PRY_H = 6.0, 1.0, 1.0
 HEX_F, HEX_WALL = 3.0, 1.0
-VENT_CHANNEL = 0.8    # air channels under the floor vents
 
 # --- Derived layout ---------------------------------------------------------
 IX0, IX1 = -SD_GAP, PI_L + RIGHT_GAP
 IY0, IY1 = -(FRONT_OVERHANG + 0.3), PI_W + BACK_GAP
-OX0, OX1, OY0, OY1 = IX0 - WALL, IX1 + WALL, IY0 - WALL, IY1 + WALL
+OX0, OX1, OY0, OY1 = IX0 - WALL, IX1 + RIGHT_WALL, IY0 - WALL, IY1 + WALL
 Z_PI_BOT = FLOOR + STANDOFF
 Z_PI_TOP = Z_PI_BOT + PI_T
 AD_X0 = IX0 + 0.3 + AD_HDMI_OVERHANG    # HDMI face 0.3 mm inside the wall
@@ -186,13 +186,9 @@ def bottom():
     for y0, y1 in ((OY0 - 1, OY0 + PRY_D), (OY1 - PRY_D, OY1 + 1)):
         m -= box(X_MID - PRY_W / 2, y0, Z_CEIL - PRY_H, X_MID + PRY_W / 2, y1, Z_CEIL + 1)
 
-    # floor vents under the processor, with channels underneath that run out
-    # the front and back so air gets in with the case flat on a table
+    # floor vents under the processor
     sx, sy = SOC_C
-    vents = hex_field(sx - 14, sy - 12, sx + 14, sy + 12, -1, FLOOR + 0.1)
-    m -= vents
-    for x in np.arange(sx - 12, sx + 12.1, 6.0):
-        m -= box(x - 0.8, OY0 - 1, -1, x + 0.8, OY1 + 1, VENT_CHANNEL)
+    m -= hex_field(sx - 14, sy - 12, sx + 14, sy + 12, -1, FLOOR + 0.1)
     return m
 
 
