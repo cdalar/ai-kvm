@@ -118,7 +118,7 @@ openings are short bridges.
    (between micro-HDMI 1 and the audio jack), metal contacts toward the
    micro-HDMI ports.
 3. Lower the Pi straight down onto the posts. The USB and Ethernet jacks drop
-   into their openings in the right wall, which are open at the top. Push it
+   into one wide opening in the right wall, open at the top. Push it
    toward the right wall so the jacks sit flush with the outside, then screw
    it down.
 4. Fold the ribbon over the Pi and lower the lid. The adapter's HDMI socket

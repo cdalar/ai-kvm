@@ -164,14 +164,13 @@ def bottom():
     m -= stadium_y(AUDIO_X, Z_PI_TOP + AUDIO_Z, AUDIO_D, AUDIO_D, fy0, fy1)
 
     # right wall: two USB stacks and Ethernet. The jacks reach into the wall and
-    # their front flanges stick out past the jack bodies, so the openings are
-    # open at the top (the lid closes them) and reach below the PCB top: the Pi
+    # their front flanges stick out past the jack bodies, so the opening is
+    # open at the top (the lid closes it) and reaches below the PCB top: the Pi
     # drops straight in.
     rx0, rx1 = IX1 - 0.1, OX1 + 1
+    # One opening spans all three jacks, with no pillars between them.
     zo0, zo1 = Z_PI_BOT - 0.5, Z_CEIL + 1
-    for y in USB_Y:
-        m -= box(rx0, y - USB_W / 2, zo0, rx1, y + USB_W / 2, zo1)
-    m -= box(rx0, ETH_Y - ETH_W / 2, zo0, rx1, ETH_Y + ETH_W / 2, zo1)
+    m -= box(rx0, USB_Y[0] - USB_W / 2, zo0, rx1, ETH_Y + ETH_W / 2, zo1)
 
     # left wall: microSD slot (with a wider recess outside for a fingernail),
     # and the adapter's HDMI input, open at the top: it drops in with the lid
