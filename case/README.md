@@ -58,7 +58,7 @@ before a final print, or print a test lid first (it takes about 15 minutes).
 Edit the parameters at the top of `xiao_case.py`, then regenerate:
 
 ```sh
-python3 -m venv .venv && .venv/bin/pip install manifold3d numpy matplotlib
+python3 -m venv .venv && .venv/bin/pip install manifold3d==3.3.2 numpy matplotlib
 .venv/bin/python case/xiao_case.py
 ```
 
@@ -138,7 +138,7 @@ height and position were read from photos: measure them before the final
 print.
 
 ```sh
-uv run --no-project --with manifold3d --with numpy --with matplotlib python case/pi4_capture_case.py
+uv run --no-project --with manifold3d==3.3.2 --with numpy --with matplotlib python case/pi4_capture_case.py
 ```
 
 | Problem | Parameter |

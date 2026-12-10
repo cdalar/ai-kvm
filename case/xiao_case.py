@@ -10,7 +10,7 @@ Writes print-ready STLs (already oriented for the bed) next to this file:
   xiao_case_bottom.stl  - tray, print as is (floor on the bed)
   xiao_case_lid.stl     - lid, printed top face down (flat, no supports)
 
-Needs: pip install manifold3d numpy matplotlib
+Needs: pip install manifold3d==3.3.2 numpy matplotlib
 
 Coordinates: X runs along the board (USB-C end at X=0), Y across it, Z up.
 Every board dimension is a parameter below. Measure your board with calipers

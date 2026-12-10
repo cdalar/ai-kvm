@@ -17,7 +17,7 @@ Writes print-ready STLs (already oriented for the bed) next to this file:
   pi4_capture_case_bottom.stl  - tray, print as is (floor on the bed)
   pi4_capture_case_lid.stl     - lid, printed top face down (flat, no supports)
 
-Needs: pip install manifold3d numpy matplotlib
+Needs: pip install manifold3d==3.3.2 numpy matplotlib
 
 Coordinates: the Pi's PCB corner at the USB-C/microSD end is the origin, X runs
 along the board toward USB/Ethernet, Y from the port edge (USB-C, micro-HDMI)
