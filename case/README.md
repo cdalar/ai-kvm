@@ -89,8 +89,7 @@ camera port, with no USB capture card.
 - The lid clicks on: a lip inside the front and back walls has a hook in the
   middle that catches in a groove. Honeycomb vents go through the lid, over the
   adapter and over the right half of the Pi, and through the floor under the
-  processor, with channels underneath so air gets in with the case flat on a
-  table.
+  processor.
 
 | File | What it is |
 | --- | --- |

@@ -89,7 +89,6 @@ HOOK_W = 20.0         # hook length along the wall, in the middle
 ENGAGE = 0.5          # hook depth into the wall groove
 PRY_W, PRY_D, PRY_H = 6.0, 1.0, 1.0
 HEX_F, HEX_WALL = 3.0, 1.0
-VENT_CHANNEL = 0.8    # air channels under the floor vents
 
 # --- Derived layout ---------------------------------------------------------
 IX0, IX1 = -SD_GAP, PI_L + RIGHT_GAP
@@ -187,13 +186,9 @@ def bottom():
     for y0, y1 in ((OY0 - 1, OY0 + PRY_D), (OY1 - PRY_D, OY1 + 1)):
         m -= box(X_MID - PRY_W / 2, y0, Z_CEIL - PRY_H, X_MID + PRY_W / 2, y1, Z_CEIL + 1)
 
-    # floor vents under the processor, with channels underneath that run out
-    # the front and back so air gets in with the case flat on a table
+    # floor vents under the processor
     sx, sy = SOC_C
-    vents = hex_field(sx - 14, sy - 12, sx + 14, sy + 12, -1, FLOOR + 0.1)
-    m -= vents
-    for x in np.arange(sx - 12, sx + 12.1, 6.0):
-        m -= box(x - 0.8, OY0 - 1, -1, x + 0.8, OY1 + 1, VENT_CHANNEL)
+    m -= hex_field(sx - 14, sy - 12, sx + 14, sy + 12, -1, FLOOR + 0.1)
     return m
 
 
