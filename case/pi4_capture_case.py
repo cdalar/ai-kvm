@@ -17,7 +17,7 @@ Writes print-ready STLs (already oriented for the bed) next to this file:
   pi4_capture_case_bottom.stl  - tray, print as is (floor on the bed)
   pi4_capture_case_lid.stl     - lid, printed top face down (flat, no supports)
 
-Needs: pip install manifold3d numpy matplotlib
+Needs: pip install manifold3d==3.3.2 numpy matplotlib
 
 Coordinates: the Pi's PCB corner at the USB-C/microSD end is the origin, X runs
 along the board toward USB/Ethernet, Y from the port edge (USB-C, micro-HDMI)
@@ -51,8 +51,8 @@ AUDIO_X, AUDIO_D, AUDIO_Z = 53.5, 7.5, 3.0
 FRONT_PORT_Z = 1.6
 FRONT_OVERHANG = 1.2  # how far USB-C sticks out past the PCB edge
 # right edge (X = 85): USB pairs and Ethernet, centers along Y
-USB_Y, USB_W, USB_H = (9.0, 27.0), 14.0, 16.0
-ETH_Y, ETH_W, ETH_H = 45.75, 16.4, 13.8
+USB_Y, USB_W, USB_H = (9.0, 27.0), 15.6, 16.0   # W clears the jacks' front flanges
+ETH_Y, ETH_W, ETH_H = 45.75, 17.0, 13.8
 RIGHT_OVERHANG = 2.2  # how far the jacks stick out past the PCB edge
 # microSD card, under the PCB at the left edge
 SD_Y, SD_W = 28.0, 15.0
@@ -163,12 +163,14 @@ def bottom():
         m -= stadium_y(x, zc, UHDMI_W, UHDMI_H, fy0, fy1)
     m -= stadium_y(AUDIO_X, Z_PI_TOP + AUDIO_Z, AUDIO_D, AUDIO_D, fy0, fy1)
 
-    # right wall: two USB stacks and Ethernet; the jacks reach into the wall,
-    # so put the Pi in right end first
+    # right wall: two USB stacks and Ethernet. The jacks reach into the wall and
+    # their front flanges stick out past the jack bodies, so the opening is
+    # open at the top (the lid closes it) and reaches below the PCB top: the Pi
+    # drops straight in.
     rx0, rx1 = IX1 - 0.1, OX1 + 1
-    for y in USB_Y:
-        m -= box(rx0, y - USB_W / 2, Z_PI_TOP - 0.3, rx1, y + USB_W / 2, Z_PI_TOP + USB_H + 0.5)
-    m -= box(rx0, ETH_Y - ETH_W / 2, Z_PI_TOP - 0.3, rx1, ETH_Y + ETH_W / 2, Z_PI_TOP + ETH_H + 0.5)
+    # One opening spans all three jacks, with no pillars between them.
+    zo0, zo1 = Z_PI_BOT - 0.5, Z_CEIL + 1
+    m -= box(rx0, USB_Y[0] - USB_W / 2, zo0, rx1, ETH_Y + ETH_W / 2, zo1)
 
     # left wall: microSD slot (with a wider recess outside for a fingernail),
     # and the adapter's HDMI input, open at the top: it drops in with the lid
