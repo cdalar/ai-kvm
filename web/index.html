@@ -102,6 +102,10 @@
       <progress id="progress" max="1" value="0" hidden></progress>
       <span id="count" class="muted"></span>
     </div>
+    <label style="display:block;margin-top:8px"><input id="noIndent" type="checkbox"> The target's editor indents new lines itself</label>
+    <p class="muted">Editors like VS Code keep the previous line's indentation after Enter, so the text's own indentation
+      gets added on top of it, line after line. With this on, each line's leading spaces and tabs are left out and the
+      editor indents. Lines that should move back left (closing a Python block) then stay indented.</p>
   </section>
 
   <section>
@@ -173,6 +177,7 @@ const $ = (id) => document.getElementById(id);
 const CHUNK = 500;          // chars per /type request, so Stop reacts within a few seconds
 const TOKEN_KEY = "kbd-token";
 const DEAD_KEY = "kbd-deadkeys";
+const NO_INDENT_KEY = "kbd-noindent";
 let token = localStorage.getItem(TOKEN_KEY) || "";
 let busy = false;           // a long typing job is running
 let stopRequested = false;
@@ -297,6 +302,14 @@ $("deadKeys").onchange = () => {
 
 // ---- text -----------------------------------------------------------------------
 
+// For editors that auto-indent after Enter: drop each new line's own indentation.
+const forEditor = (text) => $("noIndent").checked ? text.replace(/\n[ \t]+/g, "\n") : text;
+$("noIndent").checked = localStorage.getItem(NO_INDENT_KEY) === "1";
+$("noIndent").onchange = () => {
+  localStorage.setItem(NO_INDENT_KEY, $("noIndent").checked ? "1" : "0");
+  log("strip indentation " + ($("noIndent").checked ? "on" : "off"));
+};
+
 // Characters that look like ASCII but are not, as pasted from documents and chat.
 const ASCII_FIX = {
   "‘": "'", "’": "'", "‚": "'", "‛": "'", "′": "'",
@@ -338,7 +351,7 @@ $("clean").onclick = () => {
 
 async function typeText(text) {
   if (!checkText()) { log("the text has characters a US keyboard can't type", true); return; }
-  text = forLayout(text);
+  text = forLayout(forEditor(text));
   const delay = Math.max(0, Math.min(200, parseInt($("delay").value, 10) || 0));
   const chunks = [];
   for (let i = 0; i < text.length; i += CHUNK) chunks.push(text.slice(i, i + CHUNK));
