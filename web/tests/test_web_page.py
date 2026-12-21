@@ -44,5 +44,14 @@ def test_dead_key_option_covers_the_us_international_dead_keys():
     assert cls, "forLayout should follow each dead key with a space"
     assert set(cls.group(1)) == set("\"'`~^")
     # Both typing paths go through it.
-    assert "text = forLayout(text);" in html
+    assert "text = forLayout(forEditor(text));" in html
+    assert "const text = forLayout(pendingText);" in html
+
+
+def test_indent_option_strips_leading_whitespace_of_typed_lines():
+    html = open(os.path.join(ROOT, "web", "index.html"), encoding="utf-8").read()
+    assert 'id="noIndent"' in html
+    assert r'text.replace(/\n[ \t]+/g, "\n")' in html
+    # Only the Type path: live keys are what the person presses.
+    assert "text = forLayout(forEditor(text));" in html
     assert "const text = forLayout(pendingText);" in html
